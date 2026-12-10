@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Chartwise build: Gradle-free. Tests must pass before the APK is packaged.
+set -euo pipefail
+VERSION="${VERSION:-1.0.0}"
+CODE="${CODE:-1}"
+TC=/root/tc
+AJ=$TC/aj/android-36/android.jar
+AJRES=$TC/aj/android-34/android.jar  # this aapt2 cannot read the API 35+ resource table
+AAPT2=$TC/aapt2dl/aapt2/bin/Linux/aapt2
+DX=$TC/bt/common/framework/dx.jar
+ZIPALIGN=$TC/bt/linux-x86/bin/zipalign
+KS=/root/chartwise-keys/chartwise.p12
+PW=$(cat /root/chartwise-keys/pass.txt)
+cd "$(dirname "$0")"
+B=build; rm -rf $B; mkdir -p $B/gen/com/ev/chartwise $B/classes $B/res $B/test-classes dist
+
+echo "▸ BuildConfig $VERSION ($CODE)"
+cat > $B/gen/com/ev/chartwise/BuildConfig.java <<EOT
+package com.ev.chartwise;
+public final class BuildConfig { public static final String VERSION = "$VERSION"; public static final int CODE = $CODE; }
+EOT
+sed -i "s/var App = root.App = { version: '[^']*' }/var App = root.App = { version: '$VERSION' }/" assets/web/js/app.js
+
+echo "▸ JS tests"
+node test/model.test.js
+node test/grid.test.js
+
+echo "▸ Resources"
+$AAPT2 compile --dir res -o $B/res/compiled.zip
+# test fixtures and tools stay out of the APK: only assets/web is packaged
+$AAPT2 link -I $AJRES --manifest AndroidManifest.xml -A assets $B/res/compiled.zip \
+  --min-sdk-version 31 --target-sdk-version 36 --version-code $CODE --version-name $VERSION \
+  --java $B/gen --auto-add-overlay -o $B/base.apk
+
+echo "▸ Java"
+javac -nowarn -source 8 -target 8 -bootclasspath $AJ -d $B/classes $(find src $B/gen -name '*.java') 2>&1 | grep -vE 'JAVA_TOOL|bootstrap|source value 8|target value 8|To suppress|^warning|^[0-9]+ warning' || true
+test -f $B/classes/com/ev/chartwise/MainActivity.class
+
+echo "▸ JVM tests"
+javac -nowarn -d $B/test-classes src/com/ev/chartwise/Store.java test/jvm/StoreTest.java 2>&1 | grep -v JAVA_TOOL || true
+java -cp $B/test-classes StoreTest 2>&1 | grep -v JAVA_TOOL
+
+echo "▸ Dex + package"
+java -jar $DX --dex --min-sdk-version=26 --output=$B/classes.dex $B/classes 2>&1 | grep -v JAVA_TOOL || true
+cp $B/base.apk $B/unaligned.apk
+(cd $B && zip -q -j unaligned.apk classes.dex)
+LD_LIBRARY_PATH=$TC/bt/linux-x86/lib64 $ZIPALIGN -p -f 4 $B/unaligned.apk $B/aligned.apk
+java -cp $TC/apksig-classes:$TC/sign Sign $KS "$PW" chartwise $B/aligned.apk dist/Chartwise-$VERSION.apk 2>&1 | grep -v JAVA_TOOL
+ls -la dist/Chartwise-$VERSION.apk

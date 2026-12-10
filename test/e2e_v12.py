@@ -1,0 +1,113 @@
+"""1.2: switch between charts while knitting, pattern PDF kept with the project and read in the app with a row tracker.
+Needs tools/preview.py."""
+import sys, json
+from playwright.sync_api import sync_playwright
+PDF = '/tmp/pdfin/p.pdf'; OUT = '/tmp/cw-shots'
+fails = []
+def check(c, m): print(('  ✓ ' if c else '  ✗ ') + m); (None if c else fails.append(m))
+with sync_playwright() as p:
+    b = p.chromium.launch(); ctx = b.new_context(viewport={'width': 412, 'height': 900}, device_scale_factor=2, has_touch=True); pg = ctx.new_page()
+    errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
+    state = lambda: json.loads(pg.evaluate("(App.save(), localStorage.getItem('cw.state'))"))
+    pg.goto('http://127.0.0.1:8765/index.html'); pg.wait_for_timeout(700)
+    with pg.expect_file_chooser() as fc: pg.click('button:has-text("Import a chart")')
+    fc.value.set_files(PDF)
+    pg.wait_for_selector('text=Found 4 charts', timeout=60000); pg.wait_for_timeout(300)
+    # main chart → Hand, thumb chart A → Thumb increases
+    pg.locator('.cand', has_text='80 × 80').first.click(); pg.wait_for_selector('text=80 stitches × 80 rows', timeout=30000)
+    pg.fill('input[placeholder="Project name"]', 'Kitten Catch Mittens'); pg.fill('input[placeholder="Part name (e.g. Hand)"]', 'Hand')
+    pg.click('.savebar >> text=Save chart'); pg.wait_for_timeout(500)
+    pg.locator('.cand', has_text='25 × 25').first.click(); pg.wait_for_selector('text=25 stitches × 25 rows', timeout=30000)
+    pg.fill('input[placeholder="Part name (e.g. Hand)"]', 'Thumb increases')
+    pg.click('.savebar >> text=Save chart'); pg.wait_for_timeout(500)
+    pg.click('text=Done: open the project'); pg.wait_for_timeout(500)
+    st = state(); pr = st['projects'][0]
+    check(len(pr['pdfs']) == 1 and pr['pdfs'][0]['pages'] == 8, 'the PDF is kept with the project once (8 pages): ' + json.dumps(pr['pdfs'])[:90])
+    check(pr['parts'][0]['chart'].get('srcPage') == 7, 'chart remembers the page it came from')
+    check(pg.locator('.pdfcard').count() == 1, 'project lists the pattern')
+    pg.screenshot(path=f'{OUT}/40-project-pattern.png')
+
+    # knit: switch between the two charts, each keeps its place
+    pg.locator('.card.tap', has_text='Hand').click(); pg.wait_for_timeout(400)
+    check(pg.locator('.switcher .chip').count() == 2, 'part screen has the part switcher')
+    pg.click('.card.tap .btn.primary'); pg.wait_for_timeout(800)
+    pg.click('.hint >> text=Got it'); pg.wait_for_timeout(150)
+    chips = pg.locator('.knit .switcher .chip'); check(chips.count() == 2, 'chart screen shows both charts to hop between')
+    btn = lambda: pg.locator('.view:not(.leave) .controls .btn.primary')
+    btn().click(); btn().click(); pg.wait_for_timeout(300)
+    check('row 3' in pg.locator('.knit .switcher .chip.on').inner_text(), 'the chip follows the current row: ' + pg.locator('.knit .switcher .chip.on').inner_text().replace('\n', ' '))
+    off = pg.evaluate("""(function(){ var worst = 0; document.querySelectorAll('.knit .switcher .chip').forEach(function (c) {
+      var b = c.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(c); var t = r.getBoundingClientRect();
+      worst = Math.max(worst, Math.abs((t.top + t.bottom) / 2 - (b.top + b.bottom) / 2)); }); return worst; })()""")
+    check(off < 1.5, f'switcher labels sit in the middle of their chips (off by {off:.1f}px)')
+    pg.screenshot(path=f'{OUT}/41-knit-switcher.png')
+    pg.locator('.knit .switcher .chip', has_text='Thumb increases').click(); pg.wait_for_timeout(700)
+    check(pg.locator('.view:not(.leave) .stat .v').first.inner_text().replace('\n', '') == '1 / 25', 'switched to the thumb chart at its own row 1')
+    btn().click(); pg.wait_for_timeout(250)
+    pg.locator('.view:not(.leave) .switcher .chip', has_text='Hand').click(); pg.wait_for_timeout(700)
+    check(pg.locator('.view:not(.leave) .stat .v').first.inner_text().replace('\n', '') == '3 / 80', 'back on the hand chart, still on row 3')
+    check('row 2' in pg.locator('.view:not(.leave) .switcher .chip', has_text='Thumb increases').inner_text(), 'thumb chart kept its row 2')
+    check(pg.evaluate('Chartwise.back()') and pg.locator('.view:not(.leave) .topbar .title').inner_text() == 'Hand' and pg.locator('.knit:not(.leave)').count() == 0, 'one Back leaves the charts (switching does not pile up screens)')
+    pg.wait_for_timeout(350)
+    pg.click('.card.tap .btn.primary'); pg.wait_for_timeout(700)
+
+    # the pattern, from the chart screen
+    pg.click('.knit [aria-label="Open the pattern"]'); pg.wait_for_selector('.pdfpage.ready', timeout=30000); pg.wait_for_timeout(1200)
+    check(pg.locator('.pdfpage').count() == 8, 'all 8 pages laid out')
+    chip = pg.locator('.pagechip').inner_text(); check(chip == '7 / 8', 'opens on the page the chart came from: ' + chip)
+    dock = pg.locator('.dock').inner_text().replace('\n', ' | '); print('   dock:', dock)
+    check('Hand' in dock and 'Row of 80' in dock and dock.startswith('3'), 'tracker shows Hand, row 3 of 80')
+    pg.screenshot(path=f'{OUT}/42-pattern.png')
+    r0 = pg.evaluate("(function(){var e=__pattern.pages()[6].el; return e.offsetWidth/e.offsetHeight})()")
+    pg.click('[aria-label="Turn this page"]'); pg.wait_for_timeout(1500)
+    r1 = pg.evaluate("(function(){var e=__pattern.pages()[6].el; return e.offsetWidth/e.offsetHeight})()")
+    check(abs(r0 * r1 - 1) < 0.02 and state()['projects'][0]['pdfs'][0]['rots'] == {'7': 270} and pg.locator('.pagechip').inner_text() == '7 / 8', f'a sideways page can be turned and stays turned ({r0:.2f} → {r1:.2f})')
+    pg.screenshot(path=f'{OUT}/42b-pattern-turned.png')
+    pg.click('.dock [aria-label="Row done"]'); pg.wait_for_timeout(250)
+    check(pg.locator('.dock .big').inner_text().strip() == '4' and state()['projects'][0]['parts'][0]['chart']['progress']['row'] == 3, 'ticking a row from the pattern moves the chart to row 4')
+    pg.evaluate("Chartwise.key('down')"); pg.wait_for_timeout(200)
+    check(pg.locator('.dock .big').inner_text().strip() == '3', 'volume down steps back from the pattern too')
+    # go to page 2, zoom in, positions remembered
+    pg.click('.pagechip'); pg.wait_for_timeout(350); pg.click('.pagegrid .chip >> nth=1'); pg.wait_for_timeout(1500)
+    check(pg.locator('.pagechip').inner_text() == '2 / 8', 'page picker jumps to page 2')
+    pg.click('.pdfstage [aria-label="Zoom in"]'); pg.click('.pdfstage [aria-label="Zoom in"]'); pg.wait_for_timeout(1500)
+    z = pg.evaluate("__pattern.zoom()"); check(abs(z - 1.96) < 0.01, f'zoom buttons ({z:.2f}×)')
+    w = pg.evaluate("document.querySelector('.pdfpage.ready canvas').width"); check(w > 1400, f'pages are re-drawn sharp when zoomed (canvas {w}px wide)')
+    pg.screenshot(path=f'{OUT}/43-pattern-zoom.png')
+    # follow the thumb chart from the dock, then open it
+    pg.click('.dock .who'); pg.wait_for_timeout(350); pg.locator('.sheet .menu-item', has_text='Thumb increases').click(); pg.wait_for_timeout(350)
+    check('Thumb increases' in pg.locator('.dock').inner_text() and pg.locator('.dock .big').inner_text().strip() == '2', 'tracker switched to the thumb chart (row 2)')
+    pg.evaluate('Chartwise.back()'); pg.wait_for_timeout(500)
+    check(pg.locator('.knit:not(.leave)').count() == 1, 'Back returns to the chart')
+    pg.click('.knit:not(.leave) [aria-label="Open the pattern"]'); pg.wait_for_selector('.pdfpage.ready', timeout=30000); pg.wait_for_timeout(900)
+    check(pg.locator('.pagechip').inner_text() == '2 / 8' and abs(pg.evaluate("__pattern.zoom()") - 1.96) < 0.01, 'the pattern reopens on the same page at the same zoom')
+    # pinch with two fingers
+    cdp = ctx.new_cdp_session(pg); box = pg.locator('.pdfscroll').bounding_box(); cx, cy = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    def touch(kind, d): cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if kind == 'touchEnd' else [{'x': cx - d, 'y': cy, 'id': 1}, {'x': cx + d, 'y': cy, 'id': 2}]})
+    touch('touchStart', 40)
+    for d in (55, 70, 80): touch('touchMove', d)
+    touch('touchEnd', 0); pg.wait_for_timeout(500)
+    z2 = pg.evaluate("__pattern.zoom()"); check(abs(z2 - 1.96 * 2) < 0.15, f'pinch zooms ({z2:.2f}×)')
+    # home has a Pattern button; counters-only part is tracked by its counter
+    while pg.evaluate('Chartwise.back()'): pg.wait_for_timeout(300)
+    pg.wait_for_timeout(300)
+    check(pg.locator('.herobox .btn', has_text='Pattern').count() == 1, 'Home offers the pattern')
+    check(pg.locator('.view:not(.leave) .topbar button').count() == 0, 'Home has no second settings button')
+    off = pg.evaluate("""(function(){ var b = document.querySelectorAll('.view:not(.leave) .bubbles .bubble'), l = b[0].getBoundingClientRect().left, r = b[b.length - 1].getBoundingClientRect().right; return [b.length, (l + r) / 2 - innerWidth / 2]; })()""")
+    check(abs(off[1]) < 1, f'the {off[0]} circles on Home are centred (off by {off[1]:.1f}px)')
+    pg.screenshot(path=f'{OUT}/45-home-centred.png')
+    pg.evaluate("""(function(){ var p = App.S.projects[0], pt = Model.newPart('Cuff'); var c = Model.newCounter('repeat'); c.name = 'Corrugated rib'; c.levels[0].labels = ['K2 MC, p2 CC', 'Knit the knits']; pt.counters.push(c); p.parts.unshift(pt); App.S.last = { p: p.id, part: pt.id }; App.save(); App.refresh(); })()"""); pg.wait_for_timeout(400)
+    pg.click('.herobox .btn:has-text("Pattern")'); pg.wait_for_selector('.pdfpage.ready', timeout=30000); pg.wait_for_timeout(600)
+    dock = pg.locator('.dock').inner_text().replace('\n', ' | '); print('   dock:', dock)
+    check('Cuff' in dock and 'K2 MC, p2 CC' in dock, 'counter tracker with its row instruction')
+    pg.click('.dock [aria-label="Row done"]'); pg.wait_for_timeout(250)
+    check('Knit the knits' in pg.locator('.dock').inner_text() and pg.locator('.dock .big').inner_text().strip() == '2', 'counter advances from the pattern')
+    pg.screenshot(path=f'{OUT}/44-pattern-counter.png')
+    # remove the PDF
+    pg.click('.pattern [aria-label="More"]'); pg.wait_for_timeout(350); pg.click('text=Remove this PDF from the project'); pg.wait_for_timeout(400)
+    pg.click('.sheet .btn.primary'); pg.wait_for_timeout(500)
+    check(len(state()['projects'][0]['pdfs']) == 0, 'PDF removed from the project')
+    print('errors:', errs[:6])
+    if errs: fails.append('errors')
+    b.close()
+print('v1.2: %d failures' % len(fails)); sys.exit(1 if fails else 0)
