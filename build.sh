@@ -46,4 +46,8 @@ cp $B/base.apk $B/unaligned.apk
 (cd $B && zip -q -j unaligned.apk classes.dex)
 LD_LIBRARY_PATH=$TC/bt/linux-x86/lib64 $ZIPALIGN -p -f 4 $B/unaligned.apk $B/aligned.apk
 java -cp $TC/apksig-classes:$TC/sign Sign $KS "$PW" chartwise $B/aligned.apk dist/Chartwise-$VERSION.apk 2>&1 | grep -v JAVA_TOOL
+# Signing key guard: the APK must be signed by the key pinned in signing-cert.sha256, or it
+# will not install as an update. Never make a new key to get past this; restore the existing one.
+python3 -I tools/apk-cert.py "dist/Chartwise-$VERSION.apk" --expect "$(tr -d ' \n' < signing-cert.sha256)" >/dev/null || { rm -f "dist/Chartwise-$VERSION.apk"; echo "✗ Wrong signing key: restore the original key, do not create a new one." >&2; exit 1; }
+echo "▸ Signer matches signing-cert.sha256"
 ls -la dist/Chartwise-$VERSION.apk
