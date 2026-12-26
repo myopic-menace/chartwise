@@ -58,6 +58,10 @@ const eq = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), what, a);
   const first = await p.textContent('.nowst .what'); await shot(p, 'knit-stitch'); eq(first, 'm1-R', 'tag of the increase at the start of row 3');
   await p.click('.seg >> text=Colours'); ok(/^Knit \d+ (Main|Pattern) color$/.test(await p.textContent('.go .btn.primary')), 'runs by yarn', await p.textContent('.go .btn.primary'));
   await p.evaluate(() => { __knit.ch.view = 'clean'; App.refresh(); }); await shot(p, 'knit-clean');
+  // the row being knit stays in sight when the line about the next stitch takes room from the chart
+  const seen = () => p.evaluate(() => { const v = __knit.vp(), g = __knit.g, y = v.ty + (g.y0 + (g.rows - 1 - __knit.ch.progress.row) * g.ch) * v.s; return y >= 0 && y + g.ch * v.s <= document.querySelector('.stage').clientHeight; });
+  await p.evaluate(() => { Model.chartSet(__knit.ch, 4, 0); App.S.settings.mode = 'stitch'; App.refresh(); }); await p.waitForTimeout(300); ok(await seen(), 'current row in sight on opening');
+  await p.click('.controls .seg >> text=Row'); await p.waitForTimeout(200); await p.click('.controls .seg >> text=Stitch'); await p.waitForTimeout(200); ok(await seen(), 'and after switching');
   // the same pattern again: names come from the first chart, her own wording included
   await imp(p, 'b'); await p.waitForSelector('text=came from another chart in this project'); ok((await names(p)).some(x => /^make 1 left\/Main color/.test(x)), 'names carried over', await names(p));
   await p.click('.savebar button'); await p.waitForSelector('.knit');
