@@ -66,6 +66,7 @@
      how many times the level inside it has been completed (a repeat). Inner levels wrap; the
      outermost level stops at its target. Each level stores how many it has finished ("done"). */
   M.newCounter = function (kind, name) {
+    if (kind === 'rows') return M.fixCounter({ id: M.uid(), name: name || 'Rows', levels: [{ name: 'Row', size: 0, done: 0 }], rows: [1, 2, 3, 4].map(function (n) { return { name: 'Row ' + n, size: 5, with: n > 1 }; }) });
     if (kind === 'repeat') return M.fixCounter({ id: M.uid(), name: name || 'Pattern repeat', levels: [{ name: 'Row', size: 4, done: 0, labels: [] }, { name: 'Repeat', size: 6, done: 0 }] });
     return M.fixCounter({ id: M.uid(), name: name || 'Rows', levels: [{ name: 'Row', size: 0, done: 0, labels: [] }] });
   };
@@ -75,27 +76,90 @@
     c.levels = (c.levels && c.levels.length ? c.levels : [{ name: 'Row', size: 0, done: 0 }]).map(function (l) {
       return { name: l.name || 'Row', size: Math.max(0, parseInt(l.size, 10) || 0), done: Math.max(0, parseInt(l.done, 10) || 0), labels: l.labels || [] };
     });
+    // rows side by side: every row has its own marks and target; with = it repeats together with the row before it
+    c.rows = c.rows && c.rows.length ? c.rows.map(function (r, i) {
+      return { name: r.name || 'Row ' + (i + 1), size: Math.max(0, parseInt(r.size, 10) || 0), done: Math.max(0, parseInt(r.done, 10) || 0), label: r.label || '', with: i > 0 && !!r.with };
+    }) : null;
     c.history = c.history || [];
     c.clip = c.clip || null;                   // a piece of the pattern shown with the counter: {imgId, w, h}
     return c;
   };
+  /* ---- rows side by side ---- */
+  function rowDone(r) { return r.size > 0 && r.done >= r.size; }
+  function blocks(c) { var b = []; c.rows.forEach(function (r, i) { if (i && r.with) b[b.length - 1].push(i); else b.push([i]); }); return b; }
+  /* the row to knit next: the first group with something left, and in it the row that is furthest behind */
+  M.nextRow = function (c) {
+    var bs = blocks(c);
+    for (var b = 0; b < bs.length; b++) {
+      var best = -1;
+      bs[b].forEach(function (i) { if (!rowDone(c.rows[i]) && (best < 0 || c.rows[i].done < c.rows[best].done)) best = i; });
+      if (best >= 0) return best;
+    }
+    return -1;
+  };
+  /* the row marked last when the marks were made in order */
+  function lastRow(c) {
+    var bs = blocks(c);
+    for (var b = bs.length - 1; b >= 0; b--) {
+      var best = -1;
+      bs[b].forEach(function (i) { if (c.rows[i].done > 0 && (best < 0 || c.rows[i].done >= c.rows[best].done)) best = i; });
+      if (best >= 0) return best;
+    }
+    return -1;
+  }
+  M.rowMark = function (c, i) {
+    if (!c.rows[i] || rowDone(c.rows[i])) return 'full';
+    snap(c); c.rows[i].done++;
+    return M.counterComplete(c) ? 'complete' : rowDone(c.rows[i]) ? 'row' : 'step';
+  };
+  M.rowSet = function (c, i, n) { snap(c); var r = c.rows[i]; r.done = Math.max(0, Math.min(r.size || Infinity, parseInt(n, 10) || 0)); };
+  /* columns to show for a counter: its own rows, or the rows of a plain repeat (4 rows × 6 repeats = 4 columns of 6). null = no columns */
+  M.counterColumns = function (c) {
+    if (c.rows) return c.rows;
+    if (c.levels.length !== 2 || !c.levels[0].size || c.levels[0].size > 60) return null;
+    return asRows(c, c.levels.map(function (l) { return l.done; }));
+  };
+  function numbered(c) { var seen = {}; return c.levels.length > 2 && c.levels.every(function (l) { var ok = /\d/.test(l.name) && !seen[l.name]; seen[l.name] = 1; return ok; }); }
+  function asRows(c, done) {
+    if (numbered(c)) {     // each level was used as a row of its own ("Row 1", "Row 2", …)
+      var full = done[done.length - 1] >= c.levels[c.levels.length - 1].size && c.levels[c.levels.length - 1].size > 0;
+      return c.levels.map(function (l, i) { return { name: l.name, size: l.size, done: full ? l.size : done[i], label: (l.labels && l.labels[0]) || '', with: i > 0 && c.levels[i - 1].size === l.size }; });
+    }
+    var n = c.levels[0].size, total = 0, mul = 1, size = 1;
+    c.levels.forEach(function (l, i) { total += done[i] * mul; mul *= l.size || 1; if (i) size *= l.size; });
+    var out = [];
+    for (var i = 0; i < n; i++) out.push({ name: c.levels[0].name + ' ' + (i + 1), size: size, done: Math.floor(total / n) + (i < total % n ? 1 : 0), label: (c.levels[0].labels && c.levels[0].labels[i]) || '', with: i > 0 });
+    return out;
+  }
+  M.canBeRows = function (c) { return !c.rows && c.levels.length > 1 && c.levels[0].size > 0 && c.levels[0].size <= 60; };
+  /* turns a repeat counter into rows side by side, with everything counted so far (and its undo steps) carried over */
+  M.toRows = function (c) {
+    if (!M.canBeRows(c)) return false;
+    var hist = c.history.map(function (h) { return h.length === c.levels.length ? asRows(c, h).map(function (r) { return r.done; }) : null; }).filter(Boolean);
+    c.rows = asRows(c, c.levels.map(function (l) { return l.done; }));
+    c.history = hist;
+    return true;
+  };
   function top(c) { return c.levels[c.levels.length - 1]; }
-  M.counterComplete = function (c) { var t = top(c); return t.size > 0 && t.done >= t.size; };
+  M.counterComplete = function (c) { if (c.rows) return c.rows.every(rowDone); var t = top(c); return t.size > 0 && t.done >= t.size; };
   M.counterTotal = function (c) {
+    if (c.rows) return c.rows.reduce(function (a, r) { return a + r.done; }, 0);
     var t = 0, mul = 1;
     for (var i = 0; i < c.levels.length; i++) { t += c.levels[i].done * mul; mul *= (c.levels[i].size || 1); }
     return t;
   };
   /* total rows when every level is finished (null if open-ended) */
   M.counterGoal = function (c) {
+    if (c.rows) return c.rows.every(function (r) { return r.size; }) ? c.rows.reduce(function (a, r) { return a + r.size; }, 0) : null;
     var g = 1;
     for (var i = 0; i < c.levels.length; i++) { if (!c.levels[i].size) return null; g *= c.levels[i].size; }
     return g;
   };
-  function snap(c) { c.history.push(c.levels.map(function (l) { return l.done; })); if (c.history.length > 200) c.history.shift(); }
+  function snap(c) { c.history.push((c.rows || c.levels).map(function (l) { return l.done; })); if (c.history.length > 200) c.history.shift(); }
   /* +1 on the innermost level, carrying into outer levels. Returns what happened: 'step' | 'wrap' | 'complete' | 'full' */
   M.counterInc = function (c) {
     if (M.counterComplete(c)) return 'full';
+    if (c.rows) return M.rowMark(c, M.nextRow(c));
     snap(c);
     var ev = 'step';
     for (var i = 0; i < c.levels.length; i++) {
@@ -111,6 +175,7 @@
   M.counterDec = function (c) {
     if (M.counterTotal(c) === 0) return false;
     snap(c);
+    if (c.rows) { c.rows[lastRow(c)].done--; return true; }
     for (var i = 0; i < c.levels.length; i++) {
       var l = c.levels[i];
       if (l.done > 0) {
@@ -137,13 +202,19 @@
   };
   M.counterUndo = function (c) {
     var h = c.history.pop(); if (!h) return false;
-    h.forEach(function (d, i) { if (c.levels[i]) c.levels[i].done = d; });
+    var into = c.rows || c.levels;
+    h.forEach(function (d, i) { if (into[i]) into[i].done = d; });
     return true;
   };
-  M.counterReset = function (c) { snap(c); c.levels.forEach(function (l) { l.done = 0; }); };
+  M.counterReset = function (c) { snap(c); (c.rows || c.levels).forEach(function (l) { l.done = 0; }); };
   /* what to show: for each level "Row 3 of 4" (the one being worked), plus the instruction for that row */
   M.counterView = function (c) {
     var complete = M.counterComplete(c);
+    if (c.rows) {
+      var nx = M.nextRow(c), r = c.rows[nx < 0 ? c.rows.length - 1 : nx];
+      return { complete: complete, total: M.counterTotal(c), goal: M.counterGoal(c), rows: c.rows, next: nx,
+        levels: [{ name: r.name, size: r.size, done: r.done, current: complete ? r.size : r.done + 1, label: complete ? '' : r.label }] };
+    }
     return {
       complete: complete,
       total: M.counterTotal(c),
@@ -163,6 +234,7 @@
     ch.progress = Object.assign({ row: 0, st: 0 }, ch.progress || {});
     ch.history = ch.history || [];
     ch.view = ch.view || 'original';
+    ch.kind = ch.kind || 'color';   // 'color' or 'symbol' (squares hold symbols; see symbols.js)
     ch.marks = ch.marks || {};
     ch.notes = ch.notes || {};   // row index → reminder text
     return ch;
@@ -191,12 +263,29 @@
     }
     return out;
   };
+  M.isSymbols = function (ch) { return ch.kind === 'symbol'; };
+  /* what a kind of square is called: her words, else what it looks like */
+  M.palLabel = function (p) { return p ? p.name || p.label || 'Unnamed' : ''; };
+  /* the yarns of a symbol chart, told apart by their colour: [{hex, name, count}] */
+  M.yarnsOf = function (palette) {
+    var out = [];
+    palette.forEach(function (p) {
+      if (p.noStitch) return;
+      var y = out.filter(function (o) { return o.hex === p.hex; })[0];
+      if (!y) out.push(y = { hex: p.hex, name: '', count: 0 });
+      y.name = y.name || p.yarn || ''; y.count += p.count || 0;
+    });
+    return out;
+  };
+  /* by yarn, stitches of one yarn count as one run even when their symbols differ */
+  M.byYarn = function (ch, mode) { return mode === 'yarn' && M.isSymbols(ch); };
   /* Consecutive stitches of one colour: [{color, count, start, end}] (end exclusive, in stitch positions). */
-  M.rowRuns = function (ch, r) {
+  M.rowRuns = function (ch, r, mode) {
+    var yarn = M.byYarn(ch, mode);
     var st = M.rowStitches(ch, r), runs = [];
     for (var i = 0; i < st.length; i++) {
       var last = runs[runs.length - 1];
-      if (last && last.color === st[i].color) { last.count++; last.end++; }
+      if (last && (last.color === st[i].color || (yarn && ch.palette[last.color].hex === ch.palette[st[i].color].hex))) { last.count++; last.end++; }
       else runs.push({ color: st[i].color, count: 1, start: i, end: i + 1 });
     }
     return runs;
@@ -224,8 +313,8 @@
     push(ch);
     var p = ch.progress, row = p.row, len = M.rowLength(ch, p.row);
     if (mode === 'stitch') p.st = Math.min(len, p.st + 1);
-    else if (mode === 'run') {
-      var runs = M.rowRuns(ch, p.row);
+    else if (mode === 'run' || mode === 'yarn') {
+      var runs = M.rowRuns(ch, p.row, mode);
       for (var i = 0; i < runs.length; i++) if (runs[i].end > p.st) { p.st = runs[i].end; break; }
     } else p.st = len;
     settle(ch);
@@ -242,8 +331,8 @@
       if (mode === 'row') return true;
     }
     if (mode === 'stitch') p.st = Math.max(0, p.st - 1);
-    else if (mode === 'run') {
-      var runs = M.rowRuns(ch, p.row), target = 0;
+    else if (mode === 'run' || mode === 'yarn') {
+      var runs = M.rowRuns(ch, p.row, mode), target = 0;
       for (var i = 0; i < runs.length; i++) if (runs[i].end < p.st) target = runs[i].end;
       p.st = target;
     } else p.st = 0;
@@ -263,15 +352,15 @@
     return -1;
   };
   /* the run being worked and what comes after it */
-  M.currentRun = function (ch) {
+  M.currentRun = function (ch, mode) {
     var p = ch.progress; if (M.chartDone(ch)) return null;
-    var runs = M.rowRuns(ch, p.row);
+    var runs = M.rowRuns(ch, p.row, mode);
     for (var i = 0; i < runs.length; i++) if (runs[i].end > p.st) return { index: i, run: runs[i], left: runs[i].end - p.st, next: runs[i + 1] || null, runs: runs };
     return null;
   };
   /* longest stretch of one colour in a row (floats), counting across the repeat seam */
   M.longestFloat = function (ch, r) {
-    var runs = M.rowRuns(ch, r), best = 0;
+    var runs = M.rowRuns(ch, r, 'yarn'), best = 0;
     runs.forEach(function (x) { best = Math.max(best, x.count); });
     return best;
   };
@@ -324,6 +413,7 @@
     if (pt.counters.length) {
       var c = pt.counters[0], v = M.counterView(c);
       if (v.complete) return c.name + ' complete';
+      if (v.rows) return v.levels[0].name + ' next · ' + v.total + (v.goal ? ' of ' + v.goal : '') + ' rows';
       if (c.levels.length === 1) return c.name + ': ' + v.levels[0].done + (c.levels[0].size ? ' of ' + c.levels[0].size : '');
       return v.levels.map(function (l) { return l.name + ' ' + l.current + '/' + l.size; }).join(' · ');
     }
@@ -334,7 +424,7 @@
   /* nothing ticked off any more: same chart, counters, targets and notes */
   M.clearProgress = function (pt) {
     pt.done = false;
-    pt.counters.forEach(function (k) { k.history = []; k.levels.forEach(function (l) { l.done = 0; }); });
+    pt.counters.forEach(function (k) { k.history = []; k.levels.concat(k.rows || []).forEach(function (l) { l.done = 0; }); });
     pt.measurements.forEach(function (m) { m.current = ''; });
     if (pt.chart) { pt.chart.progress = { row: 0, st: 0 }; pt.chart.history = []; delete pt.chart.vp; }
     return pt;
