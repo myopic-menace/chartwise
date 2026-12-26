@@ -26,6 +26,7 @@ echo "▸ JS tests"
 node test/model.test.js
 node test/grid.test.js
 node test/symbols.test.js
+node test/pdftext.test.js
 
 echo "▸ Resources"
 $AAPT2 compile --dir res -o $B/res/compiled.zip

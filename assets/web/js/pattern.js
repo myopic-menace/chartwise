@@ -72,10 +72,16 @@
       d.rots = d.rots || {};
       d.rots[pg.n] = ((d.rots[pg.n] || 0) + 270) % 360;   // a quarter turn to the left each tap
       if (!d.rots[pg.n]) delete d.rots[pg.n];
-      pg.z = 0; pg.turned = true; App.saveSoon();
+      pg.z = 0; pg.turned = true; App.saveSoon(); clearPick();
       want(pg);   // (the marks are redrawn when the turned page reports its new shape)
     }
     el.appendChild(stage);
+    var tip = null;
+    if (!S.settings.readHint && !mode) {
+      tip = h('div.hint', [h('p', 'Hold on a word to select and copy it. Tap a link to open or copy it.'),
+        h('button.btn.small.primary', { onclick: function () { S.settings.readHint = true; App.saveSoon(); tip.remove(); tip = null; } }, 'Got it')]);
+      stage.appendChild(tip);
+    }
 
     function fail(msg) {
       if (!alive) return;
@@ -119,8 +125,9 @@
         var w = h('div.pdfpage', { style: { aspectRatio: String(ratio) } }, h('span.num', String(n)));
         w._n = n;
         var svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'marks'); svg.setAttribute('preserveAspectRatio', 'none');
-        w.appendChild(svg);
-        var pgo = { n: n, el: w, svg: svg, ratio: ratio, canvas: null, z: 0, px: 0, visible: false, busy: false };
+        var links = h('div.plinks');
+        w.appendChild(svg); w.appendChild(links);
+        var pgo = { n: n, el: w, svg: svg, links: links, text: null, words: null, ratio: ratio, canvas: null, z: 0, px: 0, visible: false, busy: false };
         pages.push(pgo); drawMarks(pgo);
         pagesEl.appendChild(w); io.observe(w);
       }
@@ -157,7 +164,7 @@
         var v1 = page.getViewport({ scale: 1, rotation: rot });
         pg.el.style.aspectRatio = String(v1.width / v1.height);
         if (pg.ratio !== v1.width / v1.height) { pg.ratio = v1.width / v1.height; drawMarks(pg); }
-        if (pg.turned) { pg.turned = false; drawMarks(pg); scroller.scrollTop = pg.el.offsetTop - 8; }
+        if (pg.turned) { pg.turned = false; drawMarks(pg); drawLinks(pg); scroller.scrollTop = pg.el.offsetTop - 8; }
         var s = Math.min(baseW * z * dpr / v1.width, Math.sqrt(MAX_PAGE_PX / (v1.width * v1.height)));
         var vp = page.getViewport({ scale: s, rotation: rot }), c = document.createElement('canvas');
         c.width = Math.round(vp.width); c.height = Math.round(vp.height);
@@ -167,7 +174,7 @@
           if (pg.canvas) pg.canvas.remove();
           pg.canvas = c; pg.z = z; pg.px = c.width * c.height;
           pg.el.insertBefore(c, pg.svg); pg.el.classList.add('ready');
-          trim(pg);
+          trim(pg); readText(pg);
         });
       }).catch(function () { }).then(function () {
         pg.busy = false; drawing = false;
@@ -190,7 +197,7 @@
       z = Math.max(1, Math.min(5, z));
       if (!baseW || Math.abs(z - zoom) < 0.001) return;
       var r = z / zoom, sx = scroller.scrollLeft + cx, sy = scroller.scrollTop + cy;
-      zoom = z; pagesEl.style.width = Math.round(baseW * zoom) + 'px';
+      zoom = z; pagesEl.style.width = Math.round(baseW * zoom) + 'px'; placeBar();
       scroller.scrollLeft = sx * r - cx; scroller.scrollTop = sy * r - cy;
       clearTimeout(sharpen);
       sharpen = setTimeout(function () { pages.forEach(function (q) { if (q.visible) want(q); }); savePos(); }, 260);
@@ -198,9 +205,10 @@
     function rel(t) { var r = scroller.getBoundingClientRect(); return { x: t.clientX - r.left, y: t.clientY - r.top }; }
     var pinch = null, lastClick = 0, lastPt = null;
     scroller.addEventListener('touchstart', function (e) {
-      if (e.touches.length === 2) { var a = rel(e.touches[0]), b = rel(e.touches[1]); pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: zoom, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; cancelStroke(); }
+      if (e.touches.length === 2) { var a = rel(e.touches[0]), b = rel(e.touches[1]); cancelHold(); drag = null; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: zoom, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; cancelStroke(); }
     }, { passive: true });
     scroller.addEventListener('touchmove', function (e) {
+      if (drag && e.cancelable) e.preventDefault();   // the finger is choosing words, not scrolling
       if (!pinch || e.touches.length !== 2) return;
       if (e.cancelable) e.preventDefault();
       var a = rel(e.touches[0]), b = rel(e.touches[1]);
@@ -212,11 +220,198 @@
     scroller.addEventListener('touchend', function (e) { if (e.touches.length < 2) pinch = null; }, { passive: true });
     scroller.addEventListener('touchcancel', function () { pinch = null; }, { passive: true });
     scroller.addEventListener('click', function (e) {
-      if (mode) return;
-      var now = Date.now(), q = rel(e);
+      if (mode || Date.now() < quiet) return;
+      var now = Date.now(), q = rel(e), had = !!pick, link = had ? null : linkAt(e);
+      clearTimeout(linkTimer);
+      if (had) clearPick();
       if (now - lastClick < 320 && lastPt && Math.hypot(q.x - lastPt.x, q.y - lastPt.y) < 40) { lastClick = 0; setZoom(zoom < 1.6 ? 2.4 : 1, q.x, q.y); }
-      else { lastClick = now; lastPt = q; }
+      else {
+        lastClick = now; lastPt = q;
+        if (link) linkTimer = setTimeout(function () { if (alive && !mode) followLink(link); }, 330);   // unless it turns out to be a double tap
+      }
     });
+
+    /* ---- words: hold on one to select it, stretch the selection with the handles, copy it. Links open or copy. ---- */
+    var pick = null, drag = null, hold = null, quiet = 0, linkTimer = 0, edgeRaf = 0;
+    var grips = [h('div.pgrip.from'), h('div.pgrip.to')], picked = h('div.picked');
+    var pickBar = h('div.pickbar.glass', { role: 'toolbar', 'aria-label': 'Selected words' });
+    stage.appendChild(pickBar);
+    function readText(pg) {
+      if (!pg.text) pg.text = doc.getPage(pg.n).then(function (page) { return PdfText.read(page); }).then(function (t) {
+        pg.words = t.words; pg.linkList = t.links; if (alive) drawLinks(pg);
+        return t;
+      }).catch(function (e) { pg.text = null; if (alive) N.logError('pattern text: ' + (e && e.stack || e)); return null; });
+      return pg.text;
+    }
+    /* a box on the printed page, as it lies on the page the way it is turned now */
+    function viewBox(pg, b) { var p0 = toView(pg, b[0], b[1]), p1 = toView(pg, b[2], b[3]); return [Math.min(p0[0], p1[0]), Math.min(p0[1], p1[1]), Math.max(p0[0], p1[0]), Math.max(p0[1], p1[1])]; }
+    function boxEl(pg, sel, b, attrs) {
+      var v = viewBox(pg, b);
+      return h(sel, Object.assign({ style: { left: v[0] * 100 + '%', top: v[1] * 100 + '%', width: (v[2] - v[0]) * 100 + '%', height: (v[3] - v[1]) * 100 + '%' } }, attrs || {}));
+    }
+    function drawLinks(pg) {
+      pg.links.innerHTML = '';
+      (pg.linkList || []).forEach(function (l) {
+        l.boxes.forEach(function (b, i) { pg.links.appendChild(boxEl(pg, 'i' + (l.url ? '' : '.inner'), b, i ? null : { role: 'link', 'aria-label': l.text || l.url || 'Another page' })); });
+      });
+    }
+    /* small print is hard to hit, so a tap a little beside a link still counts */
+    function linkAt(e) {
+      var pg = pageAt(e); if (!pg || !pg.linkList) return null;
+      var r = pg.el.getBoundingClientRect(), best = null, bd = 11;
+      pg.linkList.forEach(function (l) {
+        l.boxes.forEach(function (b) {
+          var v = viewBox(pg, b), dx = Math.max(r.left + v[0] * r.width - e.clientX, 0, e.clientX - r.left - v[2] * r.width), dy = Math.max(r.top + v[1] * r.height - e.clientY, 0, e.clientY - r.top - v[3] * r.height), dd = Math.hypot(dx, dy);
+          if (dd < bd) { bd = dd; best = l; }
+        });
+      });
+      return best;
+    }
+    function copy(text, said) {
+      N.copyText(text).then(function (ok) { if (ok) N.haptic('success'); UI.toast(ok ? said : 'That couldn\'t be copied'); });
+    }
+    function followLink(l) {
+      if (!l.url) {   // a contents line and the like: to that page
+        return Promise.resolve(typeof l.dest === 'string' ? doc.getDestination(l.dest) : l.dest).then(function (to) {
+          if (!to || to[0] === null || to[0] === undefined) return;
+          return (typeof to[0] === 'number' ? Promise.resolve(to[0]) : doc.getPageIndex(to[0])).then(function (i) { if (alive) goPage(i + 1); });
+        }).catch(function () { });
+      }
+      var mail = /^mailto:/i.test(l.url), shown = mail ? l.url.slice(7).split('?')[0] : l.url;
+      UI.sheet(function (close) {
+        return [h('h3', mail ? 'Mail address' : 'Link'), h('p.linkurl', shown),
+          h('button.menu-item', { onclick: function () { close(); N.openUrl(l.url); } }, [icon('open'), h('div.grow', mail ? 'Write a mail' : 'Open')]),
+          h('button.menu-item', { onclick: function () { close(); copy(shown, mail ? 'Address copied' : 'Link copied'); } }, [icon('copy'), h('div.grow', mail ? 'Copy address' : 'Copy link')])];
+      });
+    }
+
+    /* the word nearest a point of the screen. Lines count first, so past the end of a line is still that line. */
+    function wordNear(pg, x, y, reach) {
+      var r = pg.el.getBoundingClientRect(), best = -1, bd = Infinity, words = pg.words || [];
+      words.forEach(function (w, i) {
+        var v = viewBox(pg, [w.x0, w.y0, w.x1, w.y1]), side = (w.a + rotOf(pg)) % 180 !== 0;
+        var dx = Math.max(r.left + v[0] * r.width - x, 0, x - r.left - v[2] * r.width), dy = Math.max(r.top + v[1] * r.height - y, 0, y - r.top - v[3] * r.height);
+        if (reach && Math.hypot(dx, dy) > reach) return;
+        var dd = side ? dy + dx * 4 : dx + dy * 4;
+        if (dd < bd) { bd = dd; best = i; }
+      });
+      return best;
+    }
+    /* where a handle hangs: at the feet of the first or last word */
+    function footOf(pg, w, last) {
+      var a = w.a, u, v;
+      if (a === 0) { u = last ? w.x1 : w.x0; v = w.y1; } else if (a === 90) { u = w.x0; v = last ? w.y1 : w.y0; }
+      else if (a === 180) { u = last ? w.x0 : w.x1; v = w.y0; } else { u = w.x1; v = last ? w.y0 : w.y1; }
+      return toView(pg, u, v);
+    }
+    function setPick(pg, a, b) {
+      if (pick && pick.pg !== pg) clearPick();
+      pick = { pg: pg, a: a, b: b };
+      var lo = Math.min(a, b), hi = Math.max(a, b);
+      picked.innerHTML = '';
+      PdfText.boxes(pg.words, lo, hi).forEach(function (bx) { picked.appendChild(boxEl(pg, 'i', bx)); });
+      [lo, hi].forEach(function (i, k) { var f = footOf(pg, pg.words[i], k === 1); grips[k].style.left = f[0] * 100 + '%'; grips[k].style.top = f[1] * 100 + '%'; });
+      if (picked.parentNode !== pg.el) { pg.el.insertBefore(picked, pg.svg); pg.el.appendChild(grips[0]); pg.el.appendChild(grips[1]); pg.el.classList.add('picking'); }
+      drawBar();
+    }
+    function clearPick() {
+      if (!pick) return false;
+      pick.pg.el.classList.remove('picking'); picked.remove(); grips[0].remove(); grips[1].remove();
+      pick = null; drag = null; pickBar.classList.remove('on');
+      return true;
+    }
+    function drawBar() {
+      pickBar.innerHTML = '';
+      if (!pick) return;
+      var pg = pick.pg, lo = Math.min(pick.a, pick.b), hi = Math.max(pick.a, pick.b);
+      var found = (pg.linkList || []).filter(function (l) { return l.url && l.from >= 0 && l.from <= hi && l.to >= lo; }).filter(function (l, i, all) { return !i || l.url !== all[0].url; });
+      UI.add(pickBar, [
+        h('button', { onclick: function () { var t = PdfText.text(pg.words, lo, hi); clearPick(); copy(t, 'Copied'); } }, [icon('copy'), 'Copy']),
+        found.length === 1 ? h('button', { onclick: function () { clearPick(); followLink(found[0]); } }, [icon('open'), 'Link']) : null,
+        lo > 0 || hi < pg.words.length - 1 ? h('button', { onclick: function () { setPick(pg, 0, pg.words.length - 1); } }, 'Whole page') : null,
+      ]);
+      placeBar();
+    }
+    /* above the selection when there is room, else under it, else in the middle; out of the way while a finger is choosing */
+    function placeBar() {
+      if (!pick) return;
+      pickBar.classList.toggle('on', !drag);
+      var pr = pick.pg.el.getBoundingClientRect(), st = stage.getBoundingClientRect(), t = Infinity, b = -Infinity, l = Infinity, r = -Infinity;
+      PdfText.boxes(pick.pg.words, Math.min(pick.a, pick.b), Math.max(pick.a, pick.b)).forEach(function (bx) {
+        var v = viewBox(pick.pg, bx);
+        l = Math.min(l, pr.left + v[0] * pr.width); r = Math.max(r, pr.left + v[2] * pr.width); t = Math.min(t, pr.top + v[1] * pr.height); b = Math.max(b, pr.top + v[3] * pr.height);
+      });
+      var bw = pickBar.offsetWidth, bh = pickBar.offsetHeight, H = st.height, top = t - st.top - bh - 12;
+      if (top < 58) top = b - st.top + 40;   // (the zoom buttons sit at the top)
+      if (b < st.top || t > st.bottom) pickBar.classList.remove('on');
+      if (top > H - bh - 10) top = H / 2;
+      pickBar.style.top = Math.round(top) + 'px';
+      pickBar.style.left = Math.round(Math.max(8, Math.min(st.width - bw - 8, (l + r) / 2 - st.left - bw / 2))) + 'px';
+    }
+
+    function cancelHold() { if (hold) { clearTimeout(hold.timer); hold = null; } }
+    function startHold(e) {
+      cancelHold();
+      var pg = pageAt(e); if (!pg || !doc || e.target.closest('.pgrip')) return;
+      var me = hold = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      me.timer = setTimeout(function () {
+        readText(pg).then(function (t) {
+          if (hold !== me || !alive || mode || pinch) return;
+          hold = null; quiet = Date.now() + 700; clearTimeout(linkTimer);
+          if (!t) return UI.toast('The words on this page couldn\'t be read');
+          var i = wordNear(pg, me.x, me.y, 16);
+          if (i < 0) {
+            clearPick();
+            var l = linkAt({ target: pg.el, clientX: me.x, clientY: me.y });
+            if (l) return followLink(l);
+            return UI.toast(t.words.length ? 'No words to copy just there' : 'This page is a picture, with no words to copy');
+          }
+          N.haptic('tap');
+          drag = { id: me.id, fixed: i, dx: 0, dy: 0, x: me.x, y: me.y };
+          setPick(pg, i, i);
+        });
+      }, 420);
+    }
+    pagesEl.addEventListener('pointerdown', function (e) {
+      if (mode || pinch || (e.pointerType === 'mouse' && e.button)) return;
+      var g = e.target.closest('.pgrip');
+      if (!g) { if (!drag) startHold(e); return; }
+      var lo = Math.min(pick.a, pick.b), hi = Math.max(pick.a, pick.b), first = g === grips[0], w = pick.pg.words[first ? lo : hi];
+      // the finger rests under the word; what counts is the word above it
+      var v = viewBox(pick.pg, [w.x0, w.y0, w.x1, w.y1]), f = footOf(pick.pg, w, !first), r = pick.pg.el.getBoundingClientRect();
+      var ax = f[0] * 0.94 + (v[0] + v[2]) / 2 * 0.06, ay = f[1] * 0.4 + (v[1] + v[3]) / 2 * 0.6;
+      drag = { id: e.pointerId, fixed: first ? hi : lo, dx: r.left + ax * r.width - e.clientX, dy: r.top + ay * r.height - e.clientY, x: e.clientX, y: e.clientY };
+      try { pagesEl.setPointerCapture(e.pointerId); } catch (x) { }
+      placeBar();
+    });
+    function stretch() {
+      if (!drag || !pick) return;
+      var i = wordNear(pick.pg, drag.x + drag.dx, drag.y + drag.dy);
+      if (i >= 0 && (pick.a !== drag.fixed || pick.b !== i)) { setPick(pick.pg, drag.fixed, i); N.haptic('tick'); }
+    }
+    /* near the edge of the reader, the page moves along */
+    function edge() {
+      edgeRaf = 0; if (!drag || !pick) return;
+      var r = scroller.getBoundingClientRect(), z = 44, by = drag.y > r.bottom - z ? drag.y - r.bottom + z : drag.y < r.top + z ? drag.y - r.top - z : 0, bx = drag.x > r.right - 24 ? 6 : drag.x < r.left + 24 ? -6 : 0;
+      if (!by && !bx) return;
+      scroller.scrollTop += Math.max(-10, Math.min(10, by / 4)); if (zoom > 1) scroller.scrollLeft += bx;
+      stretch(); edgeRaf = requestAnimationFrame(edge);
+    }
+    pagesEl.addEventListener('pointermove', function (e) {
+      if (hold && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 9) cancelHold();
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+      drag.moved = true; drag.x = e.clientX; drag.y = e.clientY;
+      stretch(); if (!edgeRaf) edgeRaf = requestAnimationFrame(edge);
+    });
+    function endDrag(e) {
+      if (hold && e.pointerId === hold.id) cancelHold();
+      if (!drag || e.pointerId !== drag.id) return;
+      drag = null; quiet = Date.now() + 250; placeBar();
+    }
+    pagesEl.addEventListener('pointerup', endDrag);
+    pagesEl.addEventListener('pointercancel', endDrag);
+    scroller.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
     /* ---- marks: pen, highlighter and eraser. Points are kept as fractions of the unturned page, so they stay
        put through zooming and page turns. ---- */
@@ -323,7 +518,7 @@
       if (u.op === 'add') { var i = list.indexOf(u.m); if (i >= 0) list.splice(i, 1); } else list.splice(Math.min(u.at, list.length), 0, u.m);
       drawMarks(pages[u.n - 1]); saveMarks(); drawTools();
     }
-    function setMode(m) { cancelStroke(); mode = m; scroller.classList.toggle('marking', !!m); drawTools(); }
+    function setMode(m) { cancelStroke(); cancelHold(); clearTimeout(linkTimer); if (m) clearPick(); if (m && tip) { tip.remove(); tip = null; } mode = m; scroller.classList.toggle('marking', !!m); drawTools(); }
     var INKS = ['#e23b3b', '#1f6fd6', '#161616', '#f2c400', '#3fbf6f', '#f07cc0'];
     function drawTools() {
       tools.innerHTML = '';
@@ -420,7 +615,7 @@
     }
     var scrollRaf = 0, posTimer = 0;
     function onScroll() {
-      scrollRaf = 0;
+      scrollRaf = 0; placeBar();
       if (!pages.length) return;
       pageChip.textContent = currentPage() + ' / ' + pages.length;
       clearTimeout(posTimer); posTimer = setTimeout(savePos, 400);
@@ -531,15 +726,15 @@
     App.keys = { up: inc, down: dec };
 
     /* ---- lifecycle ---- */
-    var ro = new ResizeObserver(function () { if (!pages.length) return; var w = baseW; measure(); if (baseW !== w) pages.forEach(function (q) { if (q.visible) want(q); }); });
+    var ro = new ResizeObserver(function () { if (!pages.length) return; var w = baseW; measure(); if (baseW !== w) pages.forEach(function (q) { if (q.visible) want(q); }); placeBar(); });
     requestAnimationFrame(function () { ro.observe(scroller); load(); });
     if (S.settings.keepAwake) N.keepAwake(true);
-    root.__pattern = { pages: function () { return pages; }, zoom: function () { return zoom; }, setZoom: setZoom };   // for tests
+    root.__pattern = { pages: function () { return pages; }, zoom: function () { return zoom; }, setZoom: setZoom, picked: function () { return pick && PdfText.text(pick.pg.words, Math.min(pick.a, pick.b), Math.max(pick.a, pick.b)); } };   // for tests
     return {
-      el: el, dim: true,
+      el: el, dim: true, onBack: clearPick,
       leave: function () {
         savePos(); alive = false;
-        clearTimeout(sharpen); clearTimeout(posTimer); ro.disconnect(); if (io) io.disconnect();
+        clearTimeout(sharpen); clearTimeout(posTimer); clearTimeout(linkTimer); cancelHold(); cancelAnimationFrame(edgeRaf); ro.disconnect(); if (io) io.disconnect();
         try { if (doc) doc.destroy().catch(function () { }); } catch (e) { }
         App.save(); if (S.settings.keepAwake) N.keepAwake(false);
       },

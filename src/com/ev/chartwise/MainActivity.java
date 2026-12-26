@@ -1,6 +1,8 @@
 package com.ev.chartwise;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -523,12 +525,18 @@ public class MainActivity extends Activity {
             }
             case "openUrl": {
                 final String url = a.optString("url");
-                if (url.startsWith("https://") || url.startsWith("http://")) ui.post(new Runnable() {
+                if (url.startsWith("https://") || url.startsWith("http://") || url.startsWith("mailto:")) ui.post(new Runnable() {
                     @Override public void run() {
-                        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }
+                        try { startActivity(new Intent(url.startsWith("mailto:") ? Intent.ACTION_SENDTO : Intent.ACTION_VIEW, Uri.parse(url))); }
+                        catch (Exception e) { android.widget.Toast.makeText(MainActivity.this, "No app on this phone can open that", android.widget.Toast.LENGTH_LONG).show(); }
                     }
                 });
                 return null;
+            }
+            case "copyText": {
+                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(ClipData.newPlainText("Pattern", a.getString("text")));
+                return "{\"ok\":true}";
             }
             case "pendingIntent": {
                 String r = pendingIntentResult; pendingIntentResult = null;
