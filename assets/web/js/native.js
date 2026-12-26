@@ -88,6 +88,11 @@
     haptic: function (kind) { if (N.hapticsOn) call('haptic', { kind: kind || 'tap' }); },
     hapticsOn: true,
     openUrl: function (url) { if (has) call('openUrl', { url: url }); else window.open(url, '_blank'); },
+    /* put words on the phone's clipboard; resolves true when they are there */
+    copyText: function (text) {
+      if (has) { var r = call('copyText', { text: text }); return Promise.resolve(!!(r && r.ok)); }
+      return navigator.clipboard ? navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; }) : Promise.resolve(false);
+    },
     pendingIntent: function () { return call('pendingIntent'); },
     diag: function () { return call('diag') || { version: 'preview', device: navigator.userAgent }; },
     clearDiag: function () { call('clearDiag'); },

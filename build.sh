@@ -25,6 +25,7 @@ sed -i "s/var App = root.App = { version: '[^']*' }/var App = root.App = { versi
 echo "▸ JS tests"
 node test/model.test.js
 node test/grid.test.js
+node test/pdftext.test.js
 
 echo "▸ Resources"
 $AAPT2 compile --dir res -o $B/res/compiled.zip
