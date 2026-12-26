@@ -45,7 +45,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net";
     static final String ORIGIN = "https://" + HOST;
-    static final int REQ_PICK = 11, REQ_EXPORT = 12, REQ_RESTORE = 13;
+    static final int REQ_PICK = 11, REQ_EXPORT = 12, REQ_RESTORE = 13, REQ_NOTIFY = 14;
 
     private WebView web;
     private Store store;
@@ -177,6 +177,16 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** a press in the pull-down screen is waiting: the page counts it (if it can't now, it does when it opens) */
+    void pulled() {
+        if (web != null && booted) web.evaluateJavascript("(function(){try{Chartwise.pulled();return Chartwise.floatInfo()}catch(e){return null}})()", new ValueCallback<String>() {
+            @Override public void onReceiveValue(String v) {
+                FloatService f = FloatService.instance;
+                if (f != null) f.update(parse(v));
+            }
+        });
+    }
+
     private static JSONObject parse(String v) {
         if (v == null || "null".equals(v)) return null;
         try { return new JSONObject(v); } catch (Exception e) { return null; }
@@ -220,6 +230,12 @@ public class MainActivity extends Activity {
     /* ---------------- PDFs and pictures opened or shared from other apps ---------------- */
     private void handleIntent(Intent intent) {
         if (intent == null) return;
+        if (Pull.OPEN.equals(intent.getAction())) {     // the counter in the pull-down screen was tapped
+            intent.setAction(Intent.ACTION_MAIN);
+            if (booted && web != null) web.evaluateJavascript("Chartwise.afterIntent({open:true})", null);
+            else pendingIntentResult = "{\"open\":true}";
+            return;
+        }
         Uri uri = null;
         if (Intent.ACTION_VIEW.equals(intent.getAction())) uri = intent.getData();
         else if (Intent.ACTION_SEND.equals(intent.getAction())) uri = sendStream(intent);
@@ -272,6 +288,13 @@ public class MainActivity extends Activity {
     }
 
     /* ---------------- activity results ---------------- */
+    @Override
+    public void onRequestPermissionsResult(int req, String[] names, int[] res) {
+        super.onRequestPermissionsResult(req, names, res);
+        Integer cb = requestCb.remove(req);
+        if (cb != null) callback(cb, "{\"ok\":" + Pull.allowed(this) + "}");
+    }
+
     @Override
     protected void onActivityResult(int req, int code, final Intent data) {
         super.onActivityResult(req, code, data);
@@ -485,6 +508,31 @@ public class MainActivity extends Activity {
                 return null;
             }
             case "volumeKeys": volumeKeys = a.optBoolean("on"); return null;
+            case "pull": {
+                Pull.set(this, a);
+                o.put("allowed", Pull.allowed(this));
+                return o.toString();
+            }
+            case "pullQueue": o.put("presses", Pull.queue(this)); return o.toString();
+            case "pullAsk": {
+                if (Pull.allowed(this)) return "{\"ok\":true}";
+                if (Build.VERSION.SDK_INT < 33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED) return "{\"ok\":false}";
+                final int cb = a.getInt("cb");
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        requestCb.put(REQ_NOTIFY, cb);
+                        requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIFY);
+                    }
+                });
+                return "{\"pending\":true}";
+            }
+            case "pullSettings":
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        try { startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())); } catch (Exception e) { App.logError(MainActivity.this, "notification settings: " + e); }
+                    }
+                });
+                return null;
             case "floating": {
                 if (!a.optBoolean("on")) {
                     floating = false;

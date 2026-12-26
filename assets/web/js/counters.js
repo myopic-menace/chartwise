@@ -170,8 +170,10 @@
         h('button.icon-btn', { style: { background: 'rgba(255,255,255,.08)', width: '56px', height: '56px' }, 'aria-label': 'Minus one row', onclick: dec }, '−'),
         plusBtn,
       ]));
+      if (!v.complete) el.appendChild(Pull.button(c, p, pt));
     }
     draw();
+    el.dataset.counter = c.id;
     el.inc = inc; el.dec = dec; el.counter = c;
     return el;
   }

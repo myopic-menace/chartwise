@@ -528,7 +528,7 @@
       ]);
     }
     drawDock();
-    App.keys = { up: inc, down: dec };
+    App.keys = { up: inc, down: dec }; App.redraw = drawDock;
 
     /* ---- lifecycle ---- */
     var ro = new ResizeObserver(function () { if (!pages.length) return; var w = baseW; measure(); if (baseW !== w) pages.forEach(function (q) { if (q.visible) want(q); }); });

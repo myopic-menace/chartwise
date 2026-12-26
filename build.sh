@@ -40,6 +40,9 @@ test -f $B/classes/com/ev/chartwise/MainActivity.class
 echo "▸ JVM tests"
 javac -nowarn -d $B/test-classes src/com/ev/chartwise/Store.java test/jvm/StoreTest.java 2>&1 | grep -v JAVA_TOOL || true
 java -cp $B/test-classes StoreTest 2>&1 | grep -v JAVA_TOOL
+javac -nowarn -encoding UTF-8 -d $B/test-classes src/com/ev/chartwise/Tally.java test/jvm/TallyTest.java 2>&1 | grep -v JAVA_TOOL || true
+node test/pull-vectors.js > $B/pull-vectors.tsv
+java -cp $B/test-classes TallyTest $B/pull-vectors.tsv 2>&1 | grep -v JAVA_TOOL
 
 echo "▸ Dex + package"
 java -jar $DX --dex --min-sdk-version=26 --output=$B/classes.dex $B/classes 2>&1 | grep -v JAVA_TOOL || true

@@ -12,7 +12,7 @@
     S = M.migrate(s);
     App.S = S;
   };
-  App.save = function () { clearTimeout(saveTimer); saveTimer = null; try { N.saveState(JSON.stringify(S)); } catch (e) { N.logError('save: ' + e); } };
+  App.save = function () { clearTimeout(saveTimer); saveTimer = null; try { var r = N.saveState(JSON.stringify(S)); if (!r || r.ok !== false) Pull.push(); } catch (e) { N.logError('save: ' + e); } };
   App.saveSoon = function () { clearTimeout(saveTimer); saveTimer = setTimeout(App.save, 350); };
   document.addEventListener('visibilitychange', function () { if (document.hidden && saveTimer) App.save(); });
   App.touch = function (p) { if (p) { p.updated = Date.now(); } App.saveSoon(); };
@@ -84,7 +84,7 @@
   function render(dir) {
     var r = stack[stack.length - 1], old = liveView();
     if (current && current.leave) current.leave();
-    App.keys = null;
+    App.keys = null; App.redraw = null;
     UI.animIn = dir !== 'same';
     var scr = Screens[r.name] || Screens.home;
     var out = scr(r.params, r);
@@ -127,7 +127,7 @@
     /* the floating bubble asks what to show, and reports taps on its − and + */
     floatInfo: function () { return App.trackInfo(); },
     floatKey: function (k) { return App.trackKey(k); },
-    afterIntent: function (r) { if (r && r.ok) Importer.start(null, r); },
+    afterIntent: function (r) { if (r && r.open) Pull.open(); else if (r && r.ok) Importer.start(null, r); },
   };
 
   /* ---------------- shared bits ---------------- */
@@ -580,6 +580,7 @@
         st.floating = on; App.saveSoon();
         if (!App.setFloating(on, true)) UI.toast('Allow Chartwise to show over other apps, then come back');
       }, 'When you switch to another app, a small bubble keeps your current counter in reach'),
+      UI.toggle('Row counter on the lock screen', !!st.pullLock, function (on) { st.pullLock = on; App.save(); }, 'Shows the counter you\'re working on there too, not only in the pull-down screen'),
       UI.toggle('Keep the screen on', st.keepAwake, function (on) { st.keepAwake = on; App.saveSoon(); }, 'While a chart or counters are open'),
       UI.toggle('Vibrate on taps', st.haptics, function (on) { st.haptics = on; N.hapticsOn = on; App.saveSoon(); }),
       UI.toggle('Volume buttons count rows', !!st.volumeKeys, function (on) { st.volumeKeys = on; App.saveSoon(); }, 'Up checks off, down steps back, while a chart or a counter is open'),
@@ -622,7 +623,7 @@
         var b; try { b = JSON.parse(r.data); } catch (e) { UI.toast('That isn\'t a Chartwise backup'); return; }
         if (!b || b.app !== 'chartwise' || !b.state) { UI.toast('That isn\'t a Chartwise backup'); return; }
         Object.keys(b.images || {}).forEach(function (id) { N.saveImage(id, b.images[id]); });
-        S = App.S = M.migrate(b.state); App.save(); document.documentElement.style.setProperty('--fs', S.settings.textSize || 1); tab = 'home'; stack = [{ name: 'home', params: {} }]; render('tab'); UI.toast('Backup restored');
+        Pull.take(); var seq = S.pullSeq; S = App.S = M.migrate(b.state); Pull.restored(seq); App.save(); document.documentElement.style.setProperty('--fs', S.settings.textSize || 1); tab = 'home'; stack = [{ name: 'home', params: {} }]; render('tab'); UI.toast('Backup restored');
       });
     });
   }
@@ -631,6 +632,7 @@
   App.start = function () {
     appEl = document.getElementById('app');
     App.load();
+    Pull.take(); Pull.push();
     N.hapticsOn = S.settings.haptics;
     document.body.classList.toggle('still', !S.settings.motion);
     document.documentElement.style.setProperty('--fs', S.settings.textSize || 1);
@@ -654,5 +656,6 @@
     setTimeout(placeTabPill, 80);
     var pi = N.pendingIntent();
     if (pi && pi.ok) setTimeout(function () { Importer.start(null, pi); }, 300);
+    else if (pi && pi.open) Pull.open();
   };
 })(this);
