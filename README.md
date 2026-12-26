@@ -4,11 +4,11 @@ Colorwork knitting tracker built for a family member (package `com.ev.chartwise`
 
 **Latest release: 1.3.1 (versionCode 7).** Complete source.
 
-Layout: `src/` Android shell (WebView host and bridge, volume-key hook, `FloatService`, `Store`); `assets/web/js/` the app (`grid.js`, `model.js`, `app.js`, `knit.js`, `importer.js`, `pattern.js` and more); `test/`; `tools/`. pdf.js 6.5.438 is not included: `tools/setup-toolchain.sh` fetches it into `assets/web/vendor`. Full notes: [`docs/chartwise-notes.md`](docs/chartwise-notes.md).
+Layout: `src/` Android shell (WebView host and bridge, volume-key hook, `FloatService`, `Store`); `assets/web/js/` the app (`grid.js`, `model.js`, `app.js`, `knit.js`, `importer.js`, `pattern.js` and more); `test/`; `tools/`. pdf.js 6.5.438 is not included: `tools/toolchain.sh` fetches it into `assets/web/vendor`. Full notes: [`docs/chartwise-notes.md`](docs/chartwise-notes.md).
 
 ## Build
 
-`tools/setup-toolchain.sh`, restore the key to `/root/chartwise-keys/` (`chartwise.p12` and `pass.txt`), then `VERSION=1.3.1 CODE=7 ./build.sh`.
+`tools/toolchain.sh`, restore the key to `/root/chartwise-keys/` (`chartwise.p12` and `pass.txt`), (or point `CHARTWISE_KEYS` at another folder), then `./build.sh` (version from `VERSION`/`CODE` at its top).
 
 ## Signing key
 
@@ -24,7 +24,14 @@ Target: Pixel 10 on GrapheneOS, sideloaded APK.
 
 Installs and updates come from this repo's GitHub Releases, which Obtainium watches (add the app in Obtainium with this repo's URL).
 
-1. Bump the version in `AndroidManifest.xml` (`versionCode` must go up).
+1. Bump `VERSION` and `CODE` at the top of `build.sh` (`CODE` must go up).
 2. Build and sign with the same key as every earlier release (see Signing key). A different key can't install over the old app.
 3. Commit the APK as `releases/Chartwise-<version>.apk`, with optional notes in `releases/notes-<version>.md`, along with the source changes. Move the previous APK to `archive/` or delete it.
 4. Push to `main`. `.github/workflows/release.yml` creates release `v<version>` with the APK attached, and Obtainium offers the update.
+
+### Releasing from GitHub (no key on your computer)
+
+1. Raise `VERSION` and `CODE` at the top of `build.sh`, add `releases/notes-<version>.md`, push to `main`.
+2. Run **Actions > Build and sign release > Run workflow** on `main`. It restores the key from the repository secrets `CHARTWISE_KEYSTORE_B64` and `CHARTWISE_KEYSTORE_PASSWORD`, runs `build.sh` (which refuses any key but the pinned one), commits the APK in place of the previous one and starts the publish workflow. `dry_run` builds and signs without publishing.
+
+The secrets hold the same saved key as above. If they are missing the workflow stops; never replace them with a new key.

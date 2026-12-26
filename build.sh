@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Chartwise build: Gradle-free. Tests must pass before the APK is packaged.
 set -euo pipefail
-VERSION="${VERSION:-1.0.0}"
-CODE="${CODE:-1}"
-TC=/root/tc
+VERSION="${VERSION:-1.3.1}"
+CODE="${CODE:-7}"
+TC="${TC:-/root/tc}"
+KEYS="${CHARTWISE_KEYS:-/root/chartwise-keys}"
 AJ=$TC/aj/android-36/android.jar
 AJRES=$TC/aj/android-34/android.jar  # this aapt2 cannot read the API 35+ resource table
 AAPT2=$TC/aapt2dl/aapt2/bin/Linux/aapt2
 DX=$TC/bt/common/framework/dx.jar
 ZIPALIGN=$TC/bt/linux-x86/bin/zipalign
-KS=/root/chartwise-keys/chartwise.p12
-PW=$(cat /root/chartwise-keys/pass.txt)
+KS="$KEYS/chartwise.p12"
+PW=$(cat "$KEYS/pass.txt" 2>/dev/null || true)   # checked just before signing, so the tests and the package can be tried without the key
 cd "$(dirname "$0")"
 B=build; rm -rf $B; mkdir -p $B/gen/com/ev/chartwise $B/classes $B/res $B/test-classes dist
 
@@ -45,6 +46,7 @@ java -jar $DX --dex --min-sdk-version=26 --output=$B/classes.dex $B/classes 2>&1
 cp $B/base.apk $B/unaligned.apk
 (cd $B && zip -q -j unaligned.apk classes.dex)
 LD_LIBRARY_PATH=$TC/bt/linux-x86/lib64 $ZIPALIGN -p -f 4 $B/unaligned.apk $B/aligned.apk
+[ -n "$PW" ] || { echo "✗ No signing key in $KEYS: the unsigned package is $B/aligned.apk" >&2; exit 1; }
 java -cp $TC/apksig-classes:$TC/sign Sign $KS "$PW" chartwise $B/aligned.apk dist/Chartwise-$VERSION.apk 2>&1 | grep -v JAVA_TOOL
 # Signing key guard: the APK must be signed by the key pinned in signing-cert.sha256, or it
 # will not install as an update. Never make a new key to get past this; restore the existing one.
