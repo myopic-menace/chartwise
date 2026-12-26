@@ -19,7 +19,9 @@
   App.Screens.knit = function (params) {
     var S = App.S, p = M.findProject(S, params.p), pt = M.findPart(p, params.part), ch = pt && pt.chart;
     if (!ch) { setTimeout(App.back); return h('div'); }
-    var g = ch.grid, mode = S.settings.mode || 'row';
+    var g = ch.grid, symbols = M.isSymbols(ch), mode = S.settings.mode || 'row';
+    function twoYarns() { return symbols && M.yarnsOf(ch.palette).length > 1; }
+    if (mode === 'yarn' && !twoYarns()) mode = 'run';
     var el = h('div.knit');
     S.last = { p: p.id, part: pt.id };
     ch.notes = ch.notes || {};
@@ -52,13 +54,15 @@
       stage.appendChild(hint);
     }
     var noteEl = h('div.rownote', { style: { display: 'none' } }), dirnote = h('div.dirnote'), runsEl = h('div.runs');
+    var nowEl = h('div.nowst', { style: { display: 'none' } });
     el.appendChild(noteEl);
+    el.appendChild(nowEl);
     el.appendChild(runsEl);
     el.appendChild(dirnote);
 
     /* ---- controls ---- */
     var primary = h('button.btn.primary'), controls = h('div.controls');
-    var segEl = UI.seg([['row', 'Row'], ['run', 'Colours'], ['stitch', 'Stitch']], mode, function (m) { mode = m; S.settings.mode = m; App.saveSoon(); update(); draw(); });
+    var segEl = UI.seg([['row', 'Row'], ['run', symbols ? 'Symbols' : 'Colours'], twoYarns() ? ['yarn', 'Colours'] : null, ['stitch', 'Stitch']].filter(Boolean), mode, function (m) { mode = m; S.settings.mode = m; App.saveSoon(); update(); draw(); });
     controls.appendChild(segEl);
     function stepBack() { if (M.chartBack(ch, mode)) { N.haptic('tick'); changed(); } }
     function advance() {
@@ -160,7 +164,7 @@
     var cleanCv = null;
     function cleanPicture() {
       if (cleanCv) return cleanCv;
-      var cs = Math.max(1, Math.min(10, Math.floor(4096 / Math.max(g.cols, g.rows))));
+      var cs = Math.max(1, Math.min(symbols ? 40 : 10, Math.floor(4096 / Math.max(g.cols, g.rows))));
       cleanCv = document.createElement('canvas'); cleanCv.width = g.cols * cs; cleanCv.height = g.rows * cs;
       var x = cleanCv.getContext('2d');
       for (var r = 0; r < g.rows; r++) for (var c = 0; c < g.cols; c++) {
@@ -168,6 +172,7 @@
         if (!pal) continue;
         x.fillStyle = pal.noStitch ? 'rgba(255,255,255,.04)' : pal.hex;
         x.fillRect(c * cs, r * cs, cs, cs);
+        if (symbols && !pal.noStitch) UI.drawSymbol(x, pal, c * cs, r * cs, cs, cs);
       }
       return cleanCv;
     }
@@ -206,7 +211,7 @@
         x.imageSmoothingEnabled = vp.s < 2; x.imageSmoothingQuality = 'high';
         x.drawImage(img, 0, 0);
       } else {
-        x.imageSmoothingEnabled = false;
+        x.imageSmoothingEnabled = symbols; x.imageSmoothingQuality = 'high';
         x.drawImage(cleanPicture(), g.x0, g.y0, gw, gh);
         if (cpx > 5 && c1 > c0 && r1 > r0) {
           x.strokeStyle = 'rgba(20,26,40,.45)'; x.lineWidth = lw; x.beginPath();
@@ -246,7 +251,7 @@
         x.fillStyle = 'rgba(5,8,16,.6)';
         for (i = 0; i < at; i++) if (st[i].rep === curRep) x.fillRect(g.x0 + st[i].col * g.cw, ry, g.cw, g.ch);
         // the current colour run
-        var cr = M.currentRun(ch);
+        var cr = M.currentRun(ch, mode);
         if (cr && mode !== 'row') {
           x.fillStyle = 'rgba(237,181,126,.95)';
           for (i = Math.max(at, cr.run.start); i < cr.run.end; i++) if (st[i].rep === curRep) x.fillRect(g.x0 + st[i].col * g.cw + g.cw * 0.12, ry + g.ch + 1.5 * lw, g.cw * 0.76, Math.max(2.5 * lw, g.ch * 0.14));
@@ -294,42 +299,71 @@
       if (note) { noteEl.innerHTML = ''; UI.add(noteEl, [icon('flag'), h('span', note)]); }
 
       dirnote.innerHTML = '';
+      nowEl.style.display = 'none';
       if (done) {
         runsEl.innerHTML = ''; runKey = ''; chips = [];
         runsEl.appendChild(h('div.finished.grow', 'Every row is knit. Well done.'));
         primary.textContent = 'Back to ' + pt.name;
         return;
       }
-      var runs = M.rowRuns(ch, row), cr = M.currentRun(ch), fmax = S.settings.floatMax || 5, longest = 0, curEl = null;
+      var runs = M.rowRuns(ch, row, mode), cr = M.currentRun(ch, mode), byYarn = M.byYarn(ch, mode), fmax = S.settings.floatMax || 5, longest = 0, curEl = null;
       // the chips for a row are built once; while she works along the row they only change state, so they can animate
-      var key = row + '|' + runs.length + '|' + reps + '|' + (ch.opts.flat ? 1 : 0) + '|' + (ch.opts.ws1 ? 1 : 0) + '|' + fmax + '|' + ch.palette.map(function (q) { return q.hex + q.name + (q.noStitch ? 'n' : ''); }).join(',');
+      var key = row + '|' + runs.length + '|' + reps + '|' + (ch.opts.flat ? 1 : 0) + '|' + (ch.opts.ws1 ? 1 : 0) + '|' + fmax + '|' + mode.charAt(0) + '|' + ch.palette.map(function (q) { return q.hex + q.name + (q.noStitch ? 'n' : '') + (q.yarn || '') + (q.draw || ''); }).join(',');
       if (key !== runKey) {
         runKey = key; runsEl.innerHTML = '';
         chips = runs.map(function (rn) {
           var pal = ch.palette[rn.color], left = h('span.left');
-          var chip = h('button.run' + (rn.count > fmax ? '.float' : ''), { 'aria-label': rn.count + ' ' + pal.name,
+          var tag = byYarn ? yarnName(pal) : symbols ? M.palLabel(pal) : pal.name;
+          var chip = h('button.run' + (rn.count > fmax && (!symbols || byYarn) ? '.float' : ''), { 'aria-label': rn.count + ' ' + tag,
             onclick: function () { M.chartSet(ch, row, rn.end); N.haptic('tap'); App.worked(p); changed(); if (M.chartDone(ch)) finished(); } },
-            [h('i', { style: { background: pal.hex } }), String(rn.count), left]);
+            [symbols && !byYarn ? UI.symbolTile(pal, 28) : h('i', { style: { background: pal.hex } }), String(rn.count), symbols && !byYarn && pal.name ? h('span.tag', pal.name) : null, left]);
           runsEl.appendChild(chip);
           return { el: chip, left: left };
         });
       }
       runs.forEach(function (rn, i) {
         var isCur = cr && cr.index === i, c = chips[i];
-        longest = Math.max(longest, rn.count);
+        if (!symbols) longest = Math.max(longest, rn.count);
         c.el.classList.toggle('done', rn.end <= ch.progress.st);
         c.el.classList.toggle('cur', !!isCur);
         c.left.textContent = isCur && cr.left !== rn.count ? cr.left + ' left' : '';
         if (isCur) curEl = c.el;
       });
+      if (twoYarns()) longest = M.longestFloat(ch, row);
+      // what the next stitch is, in her words
+      if (symbols && cr && (mode !== 'row' || ch.progress.st > 0)) {
+        var np = ch.palette[st[ch.progress.st].color], sr = mode === 'run' ? cr : M.currentRun(ch, 'run'), nx = sr.next && ch.palette[sr.next.color];
+        nowEl.innerHTML = ''; nowEl.style.display = '';
+        UI.add(nowEl, [UI.symbolTile(np, 40), h('div.grow', [h('div.what', M.palLabel(np)), h('div.sub', [np.yarn, sr.left > 1 ? sr.left + ' in a row' : ''].filter(Boolean).join(' · '))]),
+          nx ? h('div.then', [h('span', 'then ' + (sr.next.count > 1 ? sr.next.count + ' ' : '')), UI.symbolTile(nx, 24)]) : null]);
+      }
       if (curEl) requestAnimationFrame(function () { runsEl.scrollTo({ left: curEl.offsetLeft - runsEl.clientWidth / 2 + curEl.offsetWidth / 2, behavior: S.settings.motion ? 'smooth' : 'auto' }); });
       var rtl = M.rowDir(ch, row) === 'rtl';
       dirnote.appendChild(h('span', rtl ? '← Knit right to left' : 'Knit left to right →'));
       if (longest > fmax) dirnote.appendChild(h('span.warn', 'Float of ' + longest + ' sts: catch it'));
-      else dirnote.appendChild(h('span', runs.length === 1 ? 'One colour' : runs.length + ' colour runs'));
+      else dirnote.appendChild(h('span', symbols && !byYarn ? (runs.length === 1 ? 'One symbol all the way' : 'Changes ' + (runs.length - 1) + (runs.length === 2 ? ' time' : ' times')) : runs.length === 1 ? 'One colour' : runs.length + ' colour runs'));
       if (mode === 'row') primary.textContent = 'Finish row ' + (row + 1);
+      else if (mode === 'run' && cr && symbols) primary.textContent = (cr.left > 1 ? cr.left + ' × ' : '') + M.palLabel(ch.palette[cr.run.color]);
+      else if (mode === 'yarn' && cr) primary.textContent = 'Knit ' + cr.left + ' ' + yarnName(ch.palette[cr.run.color]);
       else if (mode === 'run' && cr) primary.textContent = 'Knit ' + cr.left + ' ' + ch.palette[cr.run.color].name;
       else primary.textContent = '+1 stitch';
+    }
+    function yarnName(pal) { var ys = M.yarnsOf(ch.palette); for (var i = 0; i < ys.length; i++) if (ys[i].hex === pal.hex) return ys[i].name || (i ? 'Yarn ' + (i + 1) : 'Main yarn'); return ''; }
+    // after a change to which cells count as stitches, keep her place inside the row's new length
+    function reflow() { cleanCv = null; M.chartSet(ch, ch.progress.row, ch.progress.st); ch.history.pop(); changed(); }
+    /* a square the app read wrong, fixed from here */
+    function fixSquare(cell) {
+      var at = cell.imgRow * g.cols + cell.col, before = ch.cells, place = Object.assign({}, ch.progress), had = ch.palette.length;
+      function put(from, to, k) {
+        if (k < 0) return;
+        ch.cells = ch.cells.slice(0, from) + new Array(to - from + 2).join(k.toString(36)) + ch.cells.slice(to + 1);
+        reflow();
+        UI.toast('Square changed', { label: 'Undo', run: function () { ch.cells = before; ch.palette.length = had; ch.progress = place; cleanCv = null; changed(); } });
+      }
+      SymbolsUI.square({ palette: ch.palette, k: M.cellAt(ch, cell.col, cell.imgRow), symbols: symbols, title: 'Row ' + (cell.row + 1) + ', stitch ' + (g.cols - cell.col),
+        set: function (k) { put(at, at, k); },
+        add: function (pal) { ch.palette.push(pal); return ch.palette.length - 1; },
+        edge: function (side) { var r0 = cell.imgRow * g.cols, k = SymbolsUI.outside(ch.palette, symbols); if (side === 'left') put(r0, at, k); else put(at, r0 + g.cols - 1, k); } });
     }
     function changed() { App.touch(p); update(); glideLantern(); draw(); follow(); }
 
@@ -415,6 +449,7 @@
             App.touch(p); update(); draw();
           });
         } },
+        { icon: 'edit', label: 'Change this square', sub: 'If the app read stitch ' + (g.cols - cell.col) + ' wrong', run: function () { fixSquare(cell); } },
         has ? { icon: 'trash', label: 'Remove the note', danger: true, run: function () { delete ch.notes[row]; App.touch(p); update(); draw(); } } : null,
       ]);
     }
@@ -423,22 +458,27 @@
     function setup() {
       UI.sheet(function (close) {
         var body = [];
-        // after a change to which cells count as stitches, keep her place inside the row's new length
-        function reflow() { cleanCv = null; M.chartSet(ch, ch.progress.row, ch.progress.st); ch.history.pop(); changed(); }
         body.push(h('h3', 'Chart setup'));
         body.push(UI.field('Name', h('input.input', { value: ch.name || '', placeholder: 'Main chart', oninput: function (e) { ch.name = e.target.value; el.querySelector('.topbar .title').textContent = ch.name || pt.name; App.saveSoon(); } })));
         body.push(h('div.field', [h('span', 'How it\'s knit'), UI.seg([['round', 'In the round'], ['flat', 'Flat']], ch.opts.flat ? 'flat' : 'round', function (v) { ch.opts.flat = v === 'flat'; reflow(); })]));
         body.push(UI.toggle('Row 1 is a wrong-side row', !!ch.opts.ws1, function (on) { ch.opts.ws1 = on; reflow(); }, 'Only matters when knitting flat'));
         body.push(h('div.toggle', [h('div', [h('div', 'Repeats around'), h('div.sub', 'How many times the chart goes across a row')]), UI.stepper(Math.max(1, ch.opts.repeats | 0), 1, 40, function (n) { ch.opts.repeats = n; reflow(); })]));
         body.push(h('div.field', { style: { marginTop: '10px' } }, [h('span', 'Show the chart as'), UI.seg([['original', 'The original'], ['clean', 'Clean grid']], ch.view, function (v) { ch.view = v; App.saveSoon(); draw(); })]));
-        body.push(h('h3', { style: { fontSize: 'calc(20px * var(--fs))', marginTop: '22px' } }, 'Colours'));
-        ch.palette.forEach(function (pal) {
+        if (symbols) {
+          var syms = h('div'), yarns = h('div');
+          var o = { changed: function (structure) { if (structure) reflow(); else { cleanCv = null; App.touch(p); App.saveSoon(); update(); draw(); } }, closed: fillSyms };
+          fillSyms();
+          body.push(h('h3', { style: { fontSize: 'calc(20px * var(--fs))', marginTop: '22px' } }, 'Symbols'), syms, h('h3', { style: { fontSize: 'calc(20px * var(--fs))', marginTop: '22px' } }, 'Yarns'), yarns);
+        }
+        function fillSyms() { syms.innerHTML = ''; yarns.innerHTML = ''; syms.appendChild(SymbolsUI.list(ch.palette, o)); yarns.appendChild(SymbolsUI.yarns(ch.palette, function (picked) { o.changed(); if (picked) fillSyms(); })); }
+        if (!symbols) body.push(h('h3', { style: { fontSize: 'calc(20px * var(--fs))', marginTop: '22px' } }, 'Colours'));
+        if (!symbols) ch.palette.forEach(function (pal) {
           var sw = h('div.sw' + (pal.noStitch ? '.ns' : ''), { style: { background: pal.hex } }, h('input', { type: 'color', value: pal.hex, 'aria-label': 'Colour', oninput: function (e) { pal.hex = e.target.value; sw.style.background = pal.hex; cleanCv = null; App.saveSoon(); update(); draw(); } }));
           body.push(h('div.palrow', [sw, h('input.input.grow', { value: pal.name, 'aria-label': 'Colour name', oninput: function (e) { pal.name = e.target.value; App.saveSoon(); update(); } }),
             h('button.chip' + (pal.noStitch ? '.on' : ''), { onclick: function () { pal.noStitch = !pal.noStitch; this.classList.toggle('on', pal.noStitch); sw.classList.toggle('ns', pal.noStitch); reflow(); } }, 'No stitch')]));
         });
         body.push(h('div', { style: { height: '14px' } }));
-        body.push(h('button.menu-item', { onclick: function () { close(); Importer.adjust(p, pt); } }, [icon('chart'), h('div.grow', ['Adjust the grid', h('small', 'Fix the edges or stitch count')])]));
+        body.push(h('button.menu-item', { onclick: function () { close(); Importer.adjust(p, pt); } }, [icon('chart'), h('div.grow', ['Adjust the grid', h('small', 'Fix the edges or stitch count, or switch between colours and symbols')])]));
         body.push(h('button.menu-item', { onclick: function () { close(); UI.confirm('Start the chart over?', 'All rows are unmarked. Undo brings it back.', 'Start over').then(function (ok) { if (ok) { M.chartSet(ch, 0, 0); changed(); } }); } }, [icon('undo'), 'Start over']));
         return body;
       });

@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   var M = root.Model, h = UI.h, icon = UI.icon, N = root.Native;
-  var App = root.App = { version: '1.3.1' };
+  var App = root.App = { version: '1.4.0' };
   var S, saveTimer, stack = [], tab = 'home', appEl, navEl, current = null;
 
   /* ---------------- state ---------------- */

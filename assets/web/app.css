@@ -519,3 +519,47 @@ button.bubble.timer { padding: 0; color: inherit; text-align: center; text-shado
 /* "I'm working on this": the counter shown in the phone's pull-down screen */
 .pullbtn { display: flex; margin: 12px auto 0; color: var(--cream2); }
 .pullbtn.on { background: var(--lantern-soft); border-color: var(--lantern); color: #f7dcc0; }
+
+/* 1.4: symbol charts */
+.symtile { display: block; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .35); }
+.symtile.ns { background: repeating-linear-gradient(45deg, #9a9a9a 0 4px, #c4c4c4 4px 8px); }
+.review.pan { touch-action: auto; }
+.viewseg { margin: 14px 0 12px; }
+.kindhint, .taphint { font-size: calc(14px * var(--fs)); }
+.kindhint { margin: 6px 4px 0; }
+.taphint { margin: 10px 0 0; min-height: 22px; }
+.keynote { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.keynote .btn { flex: none; }
+.keyline .note { margin: 0 0 12px; }
+.spinner.sm { width: 20px; height: 20px; flex: none; }
+.keypic { display: block; max-width: 100%; border-radius: 10px; background: #fff; }
+.symrow { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; }
+.symrow + .symrow { border-top: 1px solid var(--line); }
+.symrow .icon-btn { flex: none; width: 40px; height: 44px; }
+.symrow .input { min-height: 44px; padding: 8px 12px; }
+.symbtn { flex: none; min-width: 46px; min-height: 46px; display: grid; place-items: center; }
+.symsub { font-size: calc(13px * var(--fs)); color: var(--cream2); margin: 5px 4px 0; overflow-wrap: anywhere; }
+.symhead { gap: 14px; margin-bottom: 14px; }
+.symhead h3, .symhead p { margin: 0; }
+.shapes { display: flex; flex-wrap: wrap; gap: 8px; }
+.shape { padding: 4px; border-radius: 13px; border: 2px solid transparent; }
+.shape.on, .symopt.on { border-color: var(--lantern); }
+.symgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+.symopt { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 8px; border-radius: 14px; border: 2px solid var(--line); background: rgba(6, 10, 20, .35); text-align: left; font-size: calc(14px * var(--fs)); line-height: 1.25; }
+.symopt .symtile { flex: none; }
+.symopt span { min-width: 0; overflow-wrap: anywhere; }
+.chip .dot { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .4); }
+.btns.tight { margin: 0; }
+.keyrow { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.keycrop { background: #fff; border-radius: 10px; padding: 4px; margin-bottom: 8px; overflow: hidden; }
+.keycrop canvas { display: block; max-width: 100%; }
+.keyrow .unk { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 9px; border: 1.5px dashed var(--line2); font-size: 20px; }
+textarea.namebox { display: block; min-height: 44px; resize: none; overflow: hidden; line-height: 1.35; }
+/* knitting a symbol chart: the stitch that's up, and tags on the runs */
+.nowst { text-shadow: none; display: flex; align-items: center; gap: 12px; margin: 8px 14px 0; padding: 8px 12px; border-radius: 16px; background: rgba(72, 52, 36, .82); border: 1px solid rgba(237, 181, 126, .5); }
+.nowst .symtile { flex: none; }
+.nowst .what { font-size: calc(18px * var(--fs)); line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.nowst .sub { font-size: calc(13px * var(--fs)); color: var(--cream2); }
+.nowst .then { display: flex; align-items: center; gap: 8px; font-size: calc(14px * var(--fs)); color: var(--cream2); white-space: nowrap; }
+.run .symtile { flex: none; border-radius: 8px; }
+.run .tag { font-family: var(--sans); font-size: calc(14px * var(--fs)); max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

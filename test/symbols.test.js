@@ -54,5 +54,15 @@ ok(Y.meaning('No stitch').noStitch && !Y.meaning('Knit 1 stitch').noStitch, 'no 
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = Math.floor(x / S), r = Math.floor(y / S), k = (c * r + (c >> 1)) % 3, line = x % S === 0 || y % S === 0, i = (y * W + x) * 4; for (let t = 0; t < 3; t++) d[i + t] = line ? 90 : pal[k][t]; }
   const img = { width: W, height: H, data: d }, g = G.analyze(img); ok(g && !Y.looksSymbolic(Y.analyze(img, g.grid)), 'plain colour chart is not read as symbols');
 })();
+// names, yarns and the empty sides
+(function () {
+  const e = (sym, name) => ({ hex: '#ffffff', srcs: ['#ffffff'], name: name || '', yarn: '', count: 1, noStitch: false, sym }), x = { t: [Y.pack(Y.shapeInk('x'))], g: 'x' }, gt = { t: [Y.pack(Y.shapeInk('gt'))], g: 'gt' };
+  const p = [e({ blank: true }), e(x), e(gt, 'mine')];
+  ok(Y.fill(p, [{ pal: 0, yarn: 'MC', name: 'knit' }, { pal: 1, yarn: 'CC', name: 'knit' }, { pal: 2, yarn: 'CC', name: 'm1' }]) === 2, 'only empty names are filled');
+  ok(p[2].name === 'mine' && p[0].hex === '#ffffff' && p[1].hex !== '#ffffff', 'her own name stays, the second yarn gets its own colour');
+  const q = [e(gt), e(x), e({ blank: true })]; Y.fill(q, Y.carry(q, p)); ok(q.map(o => o.name).join() === 'mine,knit,knit' && q[1].hex !== q[2].hex, 'names carry over to another chart by shape');
+  const g = ['x...x...x', '.x.....x.', '.........', '...x.x...'], cells = g.join('').split('').map(k => k === 'x' ? 1 : 0), s = Y.sides(cells, 9, 4, p);
+  ok(s.length === 8 && s.every(i => cells[i] === 0) && !s.includes(20), 'empty squares at the sides, not the ones inside', s);
+})();
 console.log(`symbols: ${n - fails}/${n} passed`);
 if (fails) process.exit(1);
