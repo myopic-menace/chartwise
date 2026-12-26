@@ -11,3 +11,4 @@ pass.txt
 *-pass.txt
 # fetched by tools/toolchain.sh
 assets/web/vendor/
+__pycache__/
