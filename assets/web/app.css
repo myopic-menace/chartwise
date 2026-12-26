@@ -514,3 +514,5 @@ button.bubble.timer { padding: 0; color: inherit; text-align: center; text-shado
 .pickbar .ic { width: 20px; height: 20px; color: var(--lantern); }
 .linkurl { margin: -4px 0 12px; font-size: calc(16px * var(--fs)); line-height: 1.45; color: var(--cream2); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 .pdfstage .hint p { margin: 0 0 12px; }
+/* a long message takes a second line instead of running off its pill */
+.toast { width: max-content; white-space: normal; border-radius: 26px; }

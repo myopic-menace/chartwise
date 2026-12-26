@@ -364,7 +364,7 @@
             clearPick();
             var l = linkAt({ target: pg.el, clientX: me.x, clientY: me.y });
             if (l) return followLink(l);
-            return UI.toast(t.words.length ? 'No words to copy just there' : 'This page is a picture, so its words can\'t be copied');
+            return UI.toast(t.words.length ? 'No words to copy just there' : 'This page is a picture, with no words to copy');
           }
           N.haptic('tap');
           drag = { id: me.id, fixed: i, dx: 0, dy: 0, x: me.x, y: me.y };
