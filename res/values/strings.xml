@@ -2,4 +2,8 @@
 <resources>
     <string name="app_name">Chartwise</string>
     <string name="import_label">Import into Chartwise</string>
+    <string name="pull_plus">Count a row</string>
+    <string name="pull_minus">Take a row back</string>
+    <string name="pull_away">Put this counter away</string>
+    <string name="pull_clip">The clipped piece of the pattern</string>
 </resources>

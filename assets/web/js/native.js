@@ -84,10 +84,20 @@
     /* volume up/down count rows while a chart or counter is open (the shell swallows the keys only when on) */
     /* the floating counter bubble; returns {ok} or {needPermission:true} */
     floating: function (on, ask) { return call('floating', { on: !!on, ask: !!ask }) || { ok: true }; },
+    /* the counter in the pull-down screen: what to show, the presses waiting to be counted, and the permission for it */
+    pull: function (o) { return call('pull', o) || {}; },
+    pullQueue: function () { var r = call('pullQueue'); return (r && r.presses) || []; },
+    pullAsk: function () { return has ? later('pullAsk') : Promise.resolve({ ok: true }); },
+    pullSettings: function () { call('pullSettings'); },
     volumeKeys: function (on) { call('volumeKeys', { on: !!on }); },
     haptic: function (kind) { if (N.hapticsOn) call('haptic', { kind: kind || 'tap' }); },
     hapticsOn: true,
     openUrl: function (url) { if (has) call('openUrl', { url: url }); else window.open(url, '_blank'); },
+    /* put words on the phone's clipboard; resolves true when they are there */
+    copyText: function (text) {
+      if (has) { var r = call('copyText', { text: text }); return Promise.resolve(!!(r && r.ok)); }
+      return navigator.clipboard ? navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; }) : Promise.resolve(false);
+    },
     pendingIntent: function () { return call('pendingIntent'); },
     diag: function () { return call('diag') || { version: 'preview', device: navigator.userAgent }; },
     clearDiag: function () { call('clearDiag'); },

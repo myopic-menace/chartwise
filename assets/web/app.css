@@ -383,7 +383,7 @@ body.still .spark, body.still .counter .tick-up, body.still .counter .tick-down,
 .pdfscroll::-webkit-scrollbar { display: none; }
 .pdfpages { display: flex; flex-direction: column; gap: 10px; margin: 0 auto; }
 .pdfpage { position: relative; width: 100%; background: #fff; border-radius: 6px; overflow: hidden; }
-.pdfpage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pdfpage canvas { pointer-events: none; position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .pdfpage .num { position: absolute; inset: 0; display: grid; place-items: center; color: #b9bfc9; font-family: var(--serif); font-size: 34px; }
 .pdfpage.ready .num { display: none; }
 .pagegrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
@@ -493,6 +493,29 @@ button.bubble.timer { padding: 0; color: inherit; text-align: center; text-shado
 .sticky.lavender .tally { stroke: #4a3f86; }
 .sticky.lavender .tallies.small .tally { stroke: #8a4f7e; }
 
+/* ---------- pattern reader: words and links ---------- */
+.plinks, .picked { position: absolute; inset: 0; pointer-events: none; }
+.plinks i, .picked i { position: absolute; display: block; }
+.plinks i { border-radius: 3px; background: rgba(47, 111, 168, .13); box-shadow: inset 0 -1.5px 0 rgba(47, 111, 168, .6); }
+.plinks i.inner { background: none; box-shadow: none; }
+.picked i { background: rgba(237, 181, 126, .62); mix-blend-mode: multiply; border-radius: 2px; }
+.pdfpage.picking { overflow: visible; z-index: 2; }
+.pgrip { position: absolute; width: 44px; height: 46px; z-index: 3; touch-action: none; }
+.pgrip::before { content: ''; position: absolute; top: 0; width: 21px; height: 21px; background: #c9803c; box-shadow: 0 2px 6px rgba(3, 6, 13, .4); }
+.pgrip.from { margin-left: -34px; }
+.pgrip.from::before { right: 10px; border-radius: 50% 0 50% 50%; }
+.pgrip.to { margin-left: -10px; }
+.pgrip.to::before { left: 10px; border-radius: 0 50% 50% 50%; }
+.pickbar { position: absolute; z-index: 4; display: flex; padding: 4px; border-radius: 999px; background: rgba(16, 24, 40, .96); border-color: var(--line2); box-shadow: 0 8px 30px rgba(3, 6, 13, .55); white-space: nowrap; opacity: 0; visibility: hidden; transition: opacity .15s ease; }
+.pickbar.on { opacity: 1; visibility: visible; }
+.pickbar button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 999px; font-size: calc(15px * var(--fs)); }
+.pickbar button:active { background: rgba(255, 255, 255, .1); }
+.pickbar button + button { color: var(--cream2); }
+.pickbar .ic { width: 20px; height: 20px; color: var(--lantern); }
+.linkurl { margin: -4px 0 12px; font-size: calc(16px * var(--fs)); line-height: 1.45; color: var(--cream2); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.pdfstage .hint p { margin: 0 0 12px; }
+/* a long message takes a second line instead of running off its pill */
+.toast { width: max-content; white-space: normal; border-radius: 26px; }
 /* 1.4: rows side by side, a column of tally marks for each row */
 .cols { display: flex; overflow-x: auto; scrollbar-width: none; margin: 2px -8px 0; }
 .cols::-webkit-scrollbar { display: none; }
@@ -515,6 +538,10 @@ button.bubble.timer { padding: 0; color: inherit; text-align: center; text-shado
 .rowedit > .input { margin: 8px 0; }
 .rowedit .stepper { flex: none; }
 .rowedit .row { gap: 8px; }
+
+/* "I'm working on this": the counter shown in the phone's pull-down screen */
+.pullbtn { display: flex; margin: 12px auto 0; color: var(--cream2); }
+.pullbtn.on { background: var(--lantern-soft); border-color: var(--lantern); color: #f7dcc0; }
 
 /* 1.4: symbol charts */
 .symtile { display: block; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .35); }

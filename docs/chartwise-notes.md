@@ -35,12 +35,24 @@ Colorwork knitting app, built for a family member. **Current version: 1.4.0 (cod
 - 1.1.0, code 2: legibility (text shadow, `.herobox` pool, `#veil`, Text size setting via `--fs`), motion (screen slide, staggered tabs, sheet drag, rings/bars sweep, lantern glide, sparkle + shooting star), bug sweep (scroll restore, shared chart pictures, PDF-scan cancel, import memory, `Grid.assign`), QoL (type a count, row notes, volume buttons, duplicate/move part, "Count these rows", sticky Save, first-time tips).
 - 1.0.0, code 1: first release.
 
+## Words and links in the pattern reader (asked 2026-12-26)
+- Ask: many patterns link to help videos; she wants to select text and copy those links. Hold on a word to select it, stretch with the handles (or keep holding and slide), Copy; tap a link for Open / Copy link. A page that is a picture says so. One-time line about it: `settings.readHint`.
+- `pdftext.js`: `PdfText.read(page)` gives words and links as fractions of the unturned page (same space as pen marks). Links are the PDF's own plus addresses only written as text, also over a line end. `PdfText.text` lets wrapped lines run on, but keeps rows and lists on their own lines. Links inside the PDF go to their page.
+- The selection is our own, not Android's, so it follows zoom, scroll and turned pages. It selects whole words, on one page at a time. No text recognition, so links on scanned pages can't be picked.
+- A page's canvas takes no touches: it is replaced when a page is redrawn sharper, and a finger resting on it then lost its touchend (after a pinch, the next pen stroke was lost).
+- Tests: `test/pdftext.test.js` (in the build), `test/e2e_text.py` with PDFs from `tools/make-text-pattern.py`. Not tried on a phone: the clipboard call and the feel of the handles.
+
 ## How it works
 - Import (`importer.js`): pdf.js 6.5.438 pulls each embedded image, scores it with the detector, lists likely charts first (Kitten Catch PDF: all 4 charts found). Fallbacks: pick a page and drag a loose box; "Draw a box"/Rotate on the review screen. Review: grid overlay, edge nudges, count override, colours (rename/recolour/no stitch/merge), round vs flat, repeats, destination.
 - Detector (`grid.js`): colour-change profiles → autocorrelation period → comb fit → edge fraction for extent → least-squares refit; trims number rows and margins; modal cell colour; Lab clustering; mid-gray = "no stitch" with 3+ colours.
 - Chart progress: `{row, st}` (row 0 = bottom row; st = stitches done in knitting order over all repeats, skipping no-stitch). Modes (row / colour run / stitch) only change how far a tap moves.
 - Counters: stack of levels, innermost first; inner levels wrap and carry, the outermost stops at its target; optional per-row instructions.
 - Pictures are files `files/img/<id>.png` referenced from state; `App.dropImage` deletes one only when `M.imageIds` no longer lists it.
+
+- Counter in the pull-down screen (`pull.js`, `Pull.java`, `PullReceiver.java`, `Tally.java`): "I'm working on this" on a counter picks it, one at a time (`state.pull = {p, part, id}`); it shows as a quiet notification with − and +, and opened up also the row's instruction and the counter's clipping. Finished counters aren't shown; taking a row back brings it back. Swiping it off or "Put away" clears the pick. Settings has only the lock screen choice (`settings.pullLock`, off).
+  - The page owns the counts. After every save it gives the shell a copy of the picked counter. A press goes into a queue on disk first, then the shell shows copy + queue (`Tally` mirrors counterInc/counterDec/counterView; `test/pull-vectors.js` compares them). The page applies the queue through the model and saves `state.pullSeq`, the last press it counted, together with the counts, so nothing is lost or counted twice.
+  - If you change counterInc, counterDec, nextRow or counterView in model.js, change `Tally.java` too: the build fails when they disagree.
+  - Tests: `TallyTest` (in build.sh), `test/e2e_pull.py` (page side, simulated shell). The notification itself was drawn and pressed under Robolectric, never on a phone.
 
 ## Open
 - Confirmed on the phone (screenshots): Home, chart screen with switcher, Pattern button (1.2.x). Not yet confirmed: everything new in 1.3 (Ev commented on the yellow note's colour, so the sticky look has at least been seen), above all the floating bubble; also volume keys and haptics. 1.3.1's colours were checked only in Chromium screenshots.
