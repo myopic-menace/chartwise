@@ -49,6 +49,11 @@ Colorwork knitting app, built for a family member. **Current version: 1.4.0 (cod
 - Counters: stack of levels, innermost first; inner levels wrap and carry, the outermost stops at its target; optional per-row instructions.
 - Pictures are files `files/img/<id>.png` referenced from state; `App.dropImage` deletes one only when `M.imageIds` no longer lists it.
 
+- Counter in the pull-down screen (`pull.js`, `Pull.java`, `PullReceiver.java`, `Tally.java`): "I'm working on this" on a counter picks it, one at a time (`state.pull = {p, part, id}`); it shows as a quiet notification with − and +, and opened up also the row's instruction and the counter's clipping. Finished counters aren't shown; taking a row back brings it back. Swiping it off or "Put away" clears the pick. Settings has only the lock screen choice (`settings.pullLock`, off).
+  - The page owns the counts. After every save it gives the shell a copy of the picked counter. A press goes into a queue on disk first, then the shell shows copy + queue (`Tally` mirrors counterInc/counterDec/counterView; `test/pull-vectors.js` compares them). The page applies the queue through the model and saves `state.pullSeq`, the last press it counted, together with the counts, so nothing is lost or counted twice.
+  - If you change counterInc, counterDec, nextRow or counterView in model.js, change `Tally.java` too: the build fails when they disagree.
+  - Tests: `TallyTest` (in build.sh), `test/e2e_pull.py` (page side, simulated shell). The notification itself was drawn and pressed under Robolectric, never on a phone.
+
 ## Open
 - Confirmed on the phone (screenshots): Home, chart screen with switcher, Pattern button (1.2.x). Not yet confirmed: everything new in 1.3 (Ev commented on the yellow note's colour, so the sticky look has at least been seen), above all the floating bubble; also volume keys and haptics. 1.3.1's colours were checked only in Chromium screenshots.
 - Ideas not built: two charts on screen at once, bookmarks in the pattern, pattern PDFs in backups, text notes in mark-up, per-counter look, highlight one colour across the chart, link a counter to the chart, mirror a chart, photo background, chart names read from the PDF text.

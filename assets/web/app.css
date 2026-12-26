@@ -539,6 +539,10 @@ button.bubble.timer { padding: 0; color: inherit; text-align: center; text-shado
 .rowedit .stepper { flex: none; }
 .rowedit .row { gap: 8px; }
 
+/* "I'm working on this": the counter shown in the phone's pull-down screen */
+.pullbtn { display: flex; margin: 12px auto 0; color: var(--cream2); }
+.pullbtn.on { background: var(--lantern-soft); border-color: var(--lantern); color: #f7dcc0; }
+
 /* 1.4: symbol charts */
 .symtile { display: block; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .35); }
 .symtile.ns { background: repeating-linear-gradient(45deg, #9a9a9a 0 4px, #c4c4c4 4px 8px); }
