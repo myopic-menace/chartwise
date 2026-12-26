@@ -705,7 +705,8 @@
         if (!done && ch.notes && ch.notes[ch.progress.row]) extra = ch.notes[ch.progress.row];
       } else {
         var v = M.counterView(t.counter), l0 = v.levels[0]; done = v.complete;
-        if (v.levels.length === 1) { big = String(l0.done); line = t.counter.name + (l0.size ? ' of ' + l0.size : ''); }
+        if (v.rows) { big = done ? '✓' : App.rowMark(l0.name); line = done ? t.counter.name + ' complete' : l0.name + ': ' + l0.done + (l0.size ? ' of ' + l0.size : '') + ' done'; }
+        else if (v.levels.length === 1) { big = String(l0.done); line = t.counter.name + (l0.size ? ' of ' + l0.size : ''); }
         else { big = String(l0.current); line = l0.name + ' of ' + (l0.size || '∞') + ' · ' + v.levels.slice(1).map(function (l) { return l.name + ' ' + l.current + '/' + (l.size || '∞'); }).join(' · '); }
         if (l0.label && !done) extra = l0.label;
       }

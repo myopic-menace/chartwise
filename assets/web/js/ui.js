@@ -124,6 +124,44 @@
     ]);
   }
 
+  /* ink that shows on a square of this colour */
+  function inkOn(hex) { var c = Grid.hexToRgb(hex); return c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 > 125 ? '#1b2030' : '#f7f2ea'; }
+  var masks = {};
+  function maskOf(t, ink) {
+    var key = ink + t; if (masks[key]) return masks[key];
+    var n = Symbols.S, k = Symbols.unpack(t), c = document.createElement('canvas'), rgb = Grid.hexToRgb(ink); c.width = c.height = n;
+    var x = c.getContext('2d'), d = x.createImageData(n, n);
+    for (var i = 0; i < n * n; i++) { d.data[i * 4] = rgb[0]; d.data[i * 4 + 1] = rgb[1]; d.data[i * 4 + 2] = rgb[2]; d.data[i * 4 + 3] = Math.round(Math.min(1, k[i] * 1.25) * 255); }
+    x.putImageData(d, 0, 0);
+    return masks[key] = c;
+  }
+  /* a kind's symbol in the square x, y, w, h: a crisp drawing when the app knows the shape, else its picture from the chart */
+  function drawSymbol(x, pal, px, py, w, h) {
+    if (!pal || !pal.sym || pal.sym.blank) return;
+    var ink = inkOn(pal.hex), s = Math.min(w, h), ox = px + (w - s) / 2, oy = py + (h - s) / 2, sh = pal.sym.g && Symbols.shape(pal.sym.g);
+    if (!sh) { if (pal.sym.t && pal.sym.t[0]) { x.save(); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(maskOf(pal.sym.t[0], ink), px, py, w, h); x.restore(); } return; }
+    x.save(); x.strokeStyle = x.fillStyle = ink; x.lineWidth = Math.max(1, s * 0.1); x.lineCap = x.lineJoin = 'round';
+    function path(l) { x.beginPath(); for (var i = 0; i < l.length; i += 2) x[i ? 'lineTo' : 'moveTo'](ox + l[i] * s, oy + l[i + 1] * s); }
+    (sh.lines || []).forEach(function (l) { path(l); x.stroke(); });
+    if (sh.fill) { path(sh.fill); x.closePath(); x.fill(); }
+    var r = sh.ring || sh.dot; if (r) { x.beginPath(); x.arc(ox + r[0] * s, oy + r[1] * s, r[2] * s, 0, Math.PI * 2); if (sh.dot) x.fill(); else x.stroke(); }
+    x.restore();
+  }
+  /* a small picture of one kind of square (colour, symbol, or hatching for no stitch) */
+  function symbolTile(pal, size) {
+    var c = document.createElement('canvas'), d = 3; c.width = c.height = size * d; c.className = 'symtile' + (pal.noStitch ? ' ns' : ''); c.style.width = c.style.height = size + 'px';
+    var x = c.getContext('2d'); x.scale(d, d);
+    if (!pal.noStitch) { x.fillStyle = pal.hex; x.fillRect(0, 0, size, size); }
+    drawSymbol(x, pal.noStitch ? Object.assign({}, pal, { hex: '#444444' }) : pal, 0, 0, size, size);
+    return c;
+  }
+  /* one flat colour standing for a square when it's too small to show its symbol */
+  function flatOf(pal) {
+    if (!pal.sym || pal.sym.blank) return pal.hex;
+    var a = Grid.hexToRgb(pal.hex), b = Grid.hexToRgb(inkOn(pal.hex));
+    return Grid.hex(a.map(function (v, i) { return v * 0.45 + b[i] * 0.55; }));
+  }
+
   /* tiny clean rendering of a chart's cells */
   function chartThumb(ch, w, hgt) {
     var c = document.createElement('canvas'), g = ch.grid;
@@ -132,7 +170,7 @@
     var x = c.getContext('2d');
     for (var r = 0; r < g.rows; r++) for (var col = 0; col < g.cols; col++) {
       var p = ch.palette[parseInt(ch.cells.charAt(r * g.cols + col), 36)];
-      x.fillStyle = p ? (p.noStitch ? 'rgba(0,0,0,0)' : p.hex) : '#000';
+      x.fillStyle = p ? (p.noStitch ? 'rgba(0,0,0,0)' : flatOf(p)) : '#000';
       x.fillRect(Math.floor(col * cell), Math.floor(r * cell), Math.ceil(cell), Math.ceil(cell));
     }
     // knitted rows are dimmed so the thumbnail shows progress too
@@ -269,5 +307,5 @@
   }
   function field(label, input) { return h('label.field', [h('span', label), input]); }
 
-  root.UI = { animIn: false, bar: bar, sparkle: sparkle, holdRepeat: holdRepeat, h: h, add: add, icon: icon, ring: ring, bubble: bubble, chartThumb: chartThumb, sheet: sheet, closeTopSheet: closeTopSheet, menu: menu, confirm: confirm, prompt: prompt, toast: toast, seg: seg, toggle: toggle, stepper: stepper, field: field, sheetCount: function () { return sheetStack.length; } };
+  root.UI = { animIn: false, bar: bar, sparkle: sparkle, holdRepeat: holdRepeat, h: h, add: add, icon: icon, ring: ring, bubble: bubble, drawSymbol: drawSymbol, symbolTile: symbolTile, chartThumb: chartThumb, sheet: sheet, closeTopSheet: closeTopSheet, menu: menu, confirm: confirm, prompt: prompt, toast: toast, seg: seg, toggle: toggle, stepper: stepper, field: field, sheetCount: function () { return sheetStack.length; } };
 })(this);

@@ -516,3 +516,25 @@ button.bubble.timer { padding: 0; color: inherit; text-align: center; text-shado
 .pdfstage .hint p { margin: 0 0 12px; }
 /* a long message takes a second line instead of running off its pill */
 .toast { width: max-content; white-space: normal; border-radius: 26px; }
+/* 1.4: rows side by side, a column of tally marks for each row */
+.cols { display: flex; overflow-x: auto; scrollbar-width: none; margin: 2px -8px 0; }
+.cols::-webkit-scrollbar { display: none; }
+.cols .col { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; padding: 4px 6px 2px; border-radius: 10px; cursor: pointer; }
+.cols.many .col { flex: 0 0 calc(26% - 1px); min-width: 84px; }
+.cols .col + .col { border-left: 1.5px solid rgba(43, 42, 58, .28); border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.cols .col.next { background: rgba(168, 104, 58, .13); }
+.cols .chead { font-size: calc(17px * var(--fs)); font-weight: 600; text-align: center; padding: 2px 0 6px; border-bottom: 1.5px solid rgba(43, 42, 58, .28); overflow-wrap: anywhere; }
+.cols .tallies { flex: 1; flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; gap: 5px; min-height: 76px; padding: 8px 0; }
+.cols .tallies.small { flex-direction: row; flex-wrap: wrap; align-content: flex-start; justify-content: center; gap: 4px; }
+.cols .cfoot { font-size: calc(15px * var(--fs)); line-height: 1.2; min-height: 44px; padding: 4px 0; text-align: center; }
+.cols .col.full .cfoot { color: #2f7a55; font-weight: 700; }
+.slink { display: block; margin: 12px 0 0; padding: 8px 0; min-height: 40px; font-size: calc(16px * var(--fs)); text-decoration: underline; text-underline-offset: 3px; }
+.cols.plain { margin: 10px -6px 8px; }
+.cols.plain .col + .col, .cols.plain .chead { border-color: var(--line2); }
+.cols.plain .col.next { background: var(--lantern-soft); }
+.cols.plain .tally { stroke: var(--cream); }
+.cols.plain .tallies.small .tally { stroke: var(--cream); }
+.cols.plain .col.full .cfoot { color: var(--ok); }
+.rowedit > .input { margin: 8px 0; }
+.rowedit .stepper { flex: none; }
+.rowedit .row { gap: 8px; }

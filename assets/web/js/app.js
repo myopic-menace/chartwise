@@ -549,6 +549,7 @@
     v.appendChild(h('div.btns', { style: { justifyContent: 'flex-start' } }, [
       h('button.btn.small', { onclick: function () { var c = M.newCounter('simple'); if (pt.counters.length) c.name = M.nextName('Rows', pt.counters.map(function (x) { return x.name; })); pt.counters.push(c); App.touch(p); drawCounters(); } }, [icon('plus'), 'Row counter']),
       h('button.btn.small', { onclick: function () { var c = M.newCounter('repeat'); pt.counters.push(c); App.touch(p); drawCounters(); Counters.edit(c, p, drawCounters); } }, [icon('plus'), 'Repeat counter']),
+      h('button.btn.small', { onclick: function () { var c = M.newCounter('rows'); pt.counters.push(c); App.touch(p); drawCounters(); Counters.edit(c, p, drawCounters); } }, [icon('plus'), 'Rows side by side']),
     ]));
     UI.add(v, measurementList(pt.measurements, p.info.gauge, 'Measurements', function (m, rows) {
       var c = M.fixCounter({ name: m.label || 'Rows', levels: [{ name: 'Row', size: rows, done: 0 }] });

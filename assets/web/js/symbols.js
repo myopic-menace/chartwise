@@ -318,7 +318,7 @@
     }
     var palette = order.map(function (k) {
       var h = bg.palette[k.bgk].hex, p = { hex: h, srcs: [h], name: '', yarn: '', count: k.n, noStitch: !!k.out };
-      if (k.blank) p.sym = k.out ? { blank: true, out: true } : { blank: true };
+      if (k.blank) { p.sym = k.out ? { blank: true, out: true } : { blank: true }; p.label = k.out ? 'Outside the chart' : 'Plain square'; }
       else {
         var gr = groups[k.grp], raw = new Float32Array(S * S);
         for (var t = 0; t < S * S; t++) raw[t] = gr.raw[t] / (gr.n || 1);
@@ -329,6 +329,7 @@
     // two kinds given the same drawing would look alike on screen: the rarer one keeps its own picture from the chart
     var used = {};
     palette.forEach(function (p) { if (p.sym.g) { var u = p.sym.g + p.hex; if (used[u]) p.sym.g = null; else used[u] = 1; } });
+    var nth = 0; palette.forEach(function (p) { if (!p.label) p.label = p.sym.g ? byId[p.sym.g].label : 'Symbol ' + (++nth); });
     return { grid: g, palette: palette, cells: cells.map(function (q) { return order.indexOf(q.k); }) };
   }
 
