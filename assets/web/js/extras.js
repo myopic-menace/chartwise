@@ -230,13 +230,17 @@
     }
     return pt ? { p: p, pt: pt, t: M.tracker(pt) } : null;
   }
+  /* a row's name short enough for a big number: "Row 3" → 3 */
+  function rowMark(name) { var m = /\d+/.exec(name); return m ? m[0] : name.slice(0, 3); }
+  App.rowMark = rowMark;
   App.trackInfo = function () {
     var g = trackTarget(); if (!g) return { ok: false, title: 'Chartwise', big: '–', sub: 'Open a counter first' };
     var t = g.t, big, sub;
     if (t.kind === 'chart') { var ch = t.chart, d = M.chartDone(ch); big = d ? '✓' : String(ch.progress.row + 1); sub = d ? 'Chart finished' : 'Row of ' + ch.grid.rows; }
     else {
       var v = M.counterView(t.counter), l0 = v.levels[0];
-      if (v.levels.length === 1) { big = String(l0.done); sub = t.counter.name + (l0.size ? ' of ' + l0.size : ''); }
+      if (v.rows) { big = v.complete ? '✓' : rowMark(l0.name); sub = v.complete ? t.counter.name + ' complete' : l0.done + (l0.size ? ' of ' + l0.size : '') + ' · ' + t.counter.name; }
+      else if (v.levels.length === 1) { big = String(l0.done); sub = t.counter.name + (l0.size ? ' of ' + l0.size : ''); }
       else { big = String(l0.current); sub = 'of ' + (l0.size || '∞') + ' · ' + v.levels.slice(1).map(function (l) { return l.name + ' ' + l.current + '/' + (l.size || '∞'); }).join(' · '); }
     }
     return { ok: true, title: g.pt.name, big: big, sub: sub };

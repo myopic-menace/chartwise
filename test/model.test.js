@@ -136,5 +136,39 @@ eq([M.imageInUse(ts, 'clip1'), M.imageInUse(ts, 'nope')], [true, false], 'in-use
 const ms = M.migrate({ projects: [{ id: 'o', name: 'old' }] });
 eq([ms.stash, ms.projects[0].finish, ms.projects[0].timer, ms.settings.counterStyle], [[], { photo: null, rating: 0, note: '' }, null, 'classic'], 'older data gains the new fields');
 
+// ---- rows side by side (1.4)
+c = M.fixCounter({ name: 'Heel', rows: [{ name: 'Row 1', size: 1 }, { name: 'Row 2', size: 1 }, { name: 'Row 3', size: 2 }, { name: 'Row 4', size: 2, with: true }] });
+let seq = [];
+while (!M.counterComplete(c)) { seq.push(M.nextRow(c) + 1); M.counterInc(c); }
+eq(seq, [1, 2, 3, 4, 3, 4], 'rows 1 and 2 once, then 3 and 4 in turn');
+eq(M.counterInc(c), 'full', 'nothing past the end');
+eq([M.counterTotal(c), M.counterGoal(c)], [6, 6], 'totals');
+for (let i = 0; i < 6; i++) { M.counterDec(c); seq.pop(); eq(M.nextRow(c) + 1, [1, 2, 3, 4, 3, 4][seq.length], 'minus goes back in order'); }
+eq(M.rowMark(c, 3), 'step', 'any row can be marked'); eq(c.rows.map(r => r.done), [0, 0, 0, 1], 'only that row');
+M.counterUndo(c); eq(c.rows.map(r => r.done), [0, 0, 0, 0], 'undo a mark');
+// his drawing: row 1 done five times, rows 2 and 3 four times each
+c = M.newCounter('rows'); c.rows.pop(); for (let i = 0; i < 13; i++) M.counterInc(c);
+eq(c.rows.map(r => r.done), [5, 4, 4], 'three rows in turn'); eq(M.partStatus({ counters: [c] }), 'Row 2 next · 13 of 15 rows', 'status line');
+// a saved repeat counter becomes columns with every count, target, note and undo step kept
+c = M.newCounter('repeat'); c.levels[0].labels = ['a', 'b', 'c', 'd'];
+for (let i = 0; i < 9; i++) M.counterInc(c);
+const oldC = M.clone(c), colsBefore = M.counterColumns(c).map(r => r.done);
+eq(colsBefore, [3, 2, 2, 2], 'columns of a repeat counter'); eq(c, oldC, 'showing columns changes nothing');
+M.toRows(c); eq([c.rows.map(r => r.done), c.rows.map(r => r.size), c.rows[1].label, M.counterTotal(c), M.counterGoal(c)], [[3, 2, 2, 2], [6, 6, 6, 6], 'b', 9, 24], 'counts carried over');
+eq(M.nextRow(c), 1, 'same next row'); for (let i = 0; i < 9; i++) M.counterUndo(c); eq(M.counterTotal(c), 0, 'old undo steps still work');
+// complete repeat counter, and levels used as rows
+c = M.newCounter('repeat'); for (let i = 0; i < 24; i++) M.counterInc(c); eq(M.counterColumns(c).map(r => r.done), [6, 6, 6, 6], 'finished repeat: full columns');
+c = M.fixCounter({ levels: [{ name: 'Row 1', size: 1 }, { name: 'Row 2', size: 1 }, { name: 'Row 3', size: 2 }, { name: 'Row 4', size: 2 }] });
+eq(M.counterColumns(c), null, 'left as it was until she asks'); for (let i = 0; i < 4; i++) M.counterInc(c); eq(M.counterComplete(c), true, 'nested counter done');
+M.toRows(c); eq([c.rows.map(r => r.size), c.rows.map(r => r.done), M.counterComplete(c)], [[1, 1, 2, 2], [1, 1, 2, 2], true], 'levels named as rows become those rows');
+// ---- symbol charts
+const sy = (sym, name, hex) => ({ hex: hex || '#ffffff', name: name || '', label: 'L', yarn: '', noStitch: false, sym });
+let ys = M.fixChart({ kind: 'symbol', grid: { cols: 6, rows: 1 }, palette: [sy({ blank: true }, 'knit'), sy({ t: [], g: 'x' }, 'knit CC', '#5b76b8'), sy({ t: [], g: 'gt' }, 'm1-R'), Object.assign(sy({ blank: true, out: true }), { noStitch: true })], cells: '320011' });
+eq(M.rowRuns(ys, 0).map(r => [r.color, r.count]), [[1, 2], [0, 2], [2, 1]], 'runs by symbol');
+eq(M.rowRuns(ys, 0, 'yarn').map(r => r.count), [2, 3], 'runs by yarn join symbols of one yarn');
+M.chartAdvance(ys, 'yarn'); eq(ys.progress.st, 2, 'one yarn run'); M.chartAdvance(ys, 'run'); eq(ys.progress.st, 4, 'one symbol run'); M.chartBack(ys, 'yarn'); eq(ys.progress.st, 2, 'back to the start of the yarn run');
+eq(M.palLabel(ys.palette[3]), 'L', 'unnamed symbols go by their shape');
+eq(M.fixChart({ grid: {}, palette: [], cells: '' }).kind, 'color', 'older charts stay colour charts');
+
 console.log(`model: ${n - fails}/${n} passed`);
 if (fails) process.exit(1);

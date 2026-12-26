@@ -303,6 +303,11 @@
       }
       idx = assign();
     }
+    // squares are saved as one character each (0-9, a-z): the rarest colours of a very busy picture join their nearest
+    while (cl.length > 36) {
+      var least = 0; cl.forEach(function (c, i) { if (c.m < cl[least].m) least = i; });
+      cl.splice(least, 1); idx = assign();
+    }
     // most common first
     var order2 = cl.map(function (_, i) { return i; }).sort(function (a, b) { return cl[b].m - cl[a].m; });
     var remap = {}; order2.forEach(function (o, i) { remap[o] = i; });
@@ -319,8 +324,15 @@
   /* Boxed number rows/columns along the edge (stitch or row numbers) look like grid cells: trim them.
      A label line has "ink" (digits) in most cells, all on the same background colour. */
   function trimLabels(img, g) {
+    var Sy = typeof module !== 'undefined' && module.exports ? require('./symbols.js') : root.Symbols;
     for (var pass = 0; pass < 8; pass++) {
-      var colors = sampleCells(img, g), changed = false;
+      var colors = sampleCells(img, g), changed = false, knitted = null;
+      // an edge line full of symbols that also occur inside the chart is a row to knit, not a line of numbers
+      function isKnitting(kind, idx) {
+        var a = [];
+        if (kind === 'row') for (var c = 0; c < g.cols; c++) a.push(idx * g.cols + c); else for (var r = 0; r < g.rows; r++) a.push(r * g.cols + idx);
+        return (knitted || (knitted = Sy.interiorTest(img, g)))(a);
+      }
       function isLabel(cells) {
         if (cells.length < 3) return false;
         var inked = 0, base = cells[0], same = true, inkSum = 0;
@@ -349,7 +361,7 @@
         }
         return n > 0 && hit / n < 0.3;
       }
-      function drop(kind, idx) { return isLabel(line(kind, idx)) || empty(kind, idx); }
+      function drop(kind, idx) { return empty(kind, idx) || (isLabel(line(kind, idx)) && !isKnitting(kind, idx)); }
       if (g.rows > 3 && drop('row', g.rows - 1)) { g.rows--; changed = true; }
       else if (g.rows > 3 && drop('row', 0)) { g.rows--; g.y0 += g.ch; changed = true; }
       else if (g.cols > 3 && drop('col', g.cols - 1)) { g.cols--; changed = true; }

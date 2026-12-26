@@ -2,9 +2,9 @@
 
 Colorwork knitting tracker built for a family member (package `com.ev.chartwise`), inspired by Knotty: PDF/picture chart import with automatic grid and colour detection, row/colour-run/stitch check-off, projects with parts, classic and sticky-note counters, an in-app pattern PDF reader with pen, highlighter and clipping, knitting timer, finished page, yarn stash, and a floating counter over other apps. Oura-style "night sky through pines" look (an exception to the usual palette).
 
-**Latest release: 1.3.1 (versionCode 7).** Complete source.
+**Latest release: 1.4.0 (versionCode 8).** Complete source.
 
-Layout: `src/` Android shell (WebView host and bridge, volume-key hook, `FloatService`, `Store`); `assets/web/js/` the app (`grid.js`, `model.js`, `app.js`, `knit.js`, `importer.js`, `pattern.js` and more); `test/`; `tools/`. pdf.js 6.5.438 is not included: `tools/toolchain.sh` fetches it into `assets/web/vendor`. Full notes: [`docs/chartwise-notes.md`](docs/chartwise-notes.md).
+Layout: `src/` Android shell (WebView host and bridge, volume-key hook, `FloatService`, `Store`); `assets/web/js/` the app (`grid.js`, `symbols.js`, `symbols-ui.js`, `pdftext.js`, `model.js`, `app.js`, `knit.js`, `importer.js`, `pattern.js` and more); `test/`; `tools/`. pdf.js 6.5.438 is not included: `tools/toolchain.sh` fetches it into `assets/web/vendor`. Full notes: [`docs/chartwise-notes.md`](docs/chartwise-notes.md).
 
 ## Build
 
