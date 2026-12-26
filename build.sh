@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Chartwise build: Gradle-free. Tests must pass before the APK is packaged.
 set -euo pipefail
-VERSION="${VERSION:-1.3.1}"
-CODE="${CODE:-7}"
+VERSION="${VERSION:-1.4.0}"
+CODE="${CODE:-8}"
 TC="${TC:-/root/tc}"
 KEYS="${CHARTWISE_KEYS:-/root/chartwise-keys}"
 AJ=$TC/aj/android-36/android.jar
@@ -26,6 +26,7 @@ echo "▸ JS tests"
 node test/model.test.js
 node test/grid.test.js
 node test/pdftext.test.js
+node test/symbols.test.js
 
 echo "▸ Resources"
 $AAPT2 compile --dir res -o $B/res/compiled.zip

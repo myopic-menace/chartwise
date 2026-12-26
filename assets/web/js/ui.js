@@ -137,8 +137,9 @@
   }
   /* a kind's symbol in the square x, y, w, h: a crisp drawing when the app knows the shape, else its picture from the chart */
   function drawSymbol(x, pal, px, py, w, h) {
-    if (!pal || !pal.sym || pal.sym.blank) return;
-    var ink = inkOn(pal.hex), s = Math.min(w, h), ox = px + (w - s) / 2, oy = py + (h - s) / 2, sh = pal.sym.g && Symbols.shape(pal.sym.g);
+    // draw = the symbol she chose to see instead of the chart's own ('plain' = none)
+    if (!pal || !pal.sym || pal.draw === 'plain' || (pal.sym.blank && !pal.draw)) return;
+    var ink = inkOn(pal.hex), s = Math.min(w, h), ox = px + (w - s) / 2, oy = py + (h - s) / 2, sh = pal.draw !== 'chart' && Symbols.shape(pal.draw || pal.sym.g);
     if (!sh) { if (pal.sym.t && pal.sym.t[0]) { x.save(); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(maskOf(pal.sym.t[0], ink), px, py, w, h); x.restore(); } return; }
     x.save(); x.strokeStyle = x.fillStyle = ink; x.lineWidth = Math.max(1, s * 0.1); x.lineCap = x.lineJoin = 'round';
     function path(l) { x.beginPath(); for (var i = 0; i < l.length; i += 2) x[i ? 'lineTo' : 'moveTo'](ox + l[i] * s, oy + l[i + 1] * s); }
@@ -157,7 +158,7 @@
   }
   /* one flat colour standing for a square when it's too small to show its symbol */
   function flatOf(pal) {
-    if (!pal.sym || pal.sym.blank) return pal.hex;
+    if (!pal.sym || pal.draw === 'plain' || (pal.sym.blank && !pal.draw)) return pal.hex;
     var a = Grid.hexToRgb(pal.hex), b = Grid.hexToRgb(inkOn(pal.hex));
     return Grid.hex(a.map(function (v, i) { return v * 0.45 + b[i] * 0.55; }));
   }
