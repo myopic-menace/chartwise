@@ -367,7 +367,7 @@
   /* Re-reads squares after the grid moved, against the kinds already chosen (names, yarns and merges stay). */
   function assign(img, g, palette) {
     var all = readAll(img, g), refsP = palette.map(function (p) {
-      return { blank: !!(p.sym && p.sym.blank), out: !!(p.sym && p.sym.out), t: ((p.sym && p.sym.t) || []).map(function (s) { return blur(unpack(s)); }), bg: (p.srcs && p.srcs.length ? p.srcs : [p.hex]).map(function (h) { return G.lab(G.hexToRgb(h)); }) };
+      return { blank: !!(p.sym && (p.sym.blank || p.sym.withBlank)), out: !!(p.sym && p.sym.out), t: ((p.sym && p.sym.t) || []).map(function (s) { return blur(unpack(s)); }), bg: (p.srcs && p.srcs.length ? p.srcs : [p.hex]).map(function (h) { return G.lab(G.hexToRgb(h)); }) };
     });
     palette.forEach(function (p) { p.count = 0; });
     var hasOut = refsP.some(function (r) { return r.out; }), anyInk = refsP.some(function (r) { return r.t.length; }), anyBlank = refsP.some(function (r) { return r.blank; });
@@ -564,7 +564,65 @@
     return Math.max.apply(null, b.sym.t.map(function (t) { return compare(a, { bg: (b.srcs || [b.hex])[0], blank: false, t: t }); }));
   }
 
-  var api = { S: S, MAXPAL: MAXPAL, SHAPES: SHAPES, shape: function (id) { return byId[id] || null; }, analyze: analyze, read: read, assign: assign, looksSymbolic: looksSymbolic, interiorTest: interiorTest,
+  /* ---------- names and yarns ---------- */
+  var YARN_HEX = ['#8fa9d6', '#d99a8c', '#9cc29b', '#d9bd78', '#b79ad0', '#7fbfc4', '#c9a184'];
+  function mainOf(palette) { return palette.filter(function (p) { return !p.noStitch && p.sym && p.sym.blank && !p.sym.out; })[0] || palette.filter(function (p) { return !p.noStitch; })[0] || palette[0]; }
+  /* a colour no yarn in the chart has yet, for showing one more */
+  function freeHex(palette) {
+    var used = palette.map(function (p) { return p.hex; });
+    for (var i = 0; i < YARN_HEX.length; i++) if (used.indexOf(YARN_HEX[i]) < 0) return YARN_HEX[i];
+    for (var n = 0; ; n++) { var h = '#' + (0x9a8fb0 + n * 0x0b0705).toString(16).slice(-6); if (used.indexOf(h) < 0) return h; }
+  }
+  /* symbols knit with the same yarn share one colour, so runs and floats can be counted by yarn */
+  function setYarns(palette) {
+    var main = mainOf(palette), mine = (main.yarn || '').toLowerCase(), by = {};
+    palette.forEach(function (p) {
+      var y = (p.yarn || '').toLowerCase(); if (!y || p.noStitch) return;
+      if (y === mine) { p.hex = main.hex; return; }
+      if (!by[y]) by[y] = p.hex !== main.hex ? p.hex : freeHex(palette);
+      p.hex = by[y];
+    });
+  }
+  /* writes names found in a key or another chart: pairs = [{pal: index, yarn, name, noStitch}]. Names already there stay. */
+  function fill(palette, pairs) {
+    var n = 0;
+    pairs.forEach(function (m) {
+      var p = palette[m.pal]; if (p.name || (!m.name && !m.yarn)) return;
+      p.name = m.name || ''; if (!p.yarn) p.yarn = m.yarn || ''; if (m.noStitch) p.noStitch = true; n++;
+    });
+    if (n) setYarns(palette);
+    return n;
+  }
+  /* names already given in another chart of the same pattern: pairs for fill() */
+  function carry(palette, other) {
+    var out = [];
+    palette.forEach(function (p, i) {
+      var best = null, bv = 0.76;
+      other.forEach(function (o) { if (!o.name) return; var v = samePal(p, o); if (v >= bv) { bv = v; best = o; } });
+      if (best) out.push({ pal: i, yarn: best.yarn || '', name: best.name, noStitch: !!best.noStitch });
+    });
+    return out;
+  }
+  /* Plain squares that lie outside an outline whose empty squares are ruled like the rest. An edge only counts as outside
+     where rows both above and below reach at least as far in, so plain stitches inside the shape are left alone. */
+  function sides(cells, cols, rows, palette) {
+    var out = [];
+    function plain(k) { var p = palette[k]; return p && ((p.sym && p.sym.blank) || p.noStitch); }
+    [false, true].forEach(function (right) {
+      var first = [], r, c, up = [], down = [], m;
+      for (r = 0; r < rows; r++) { c = 0; while (c < cols && plain(cells[r * cols + (right ? cols - 1 - c : c)])) c++; first.push(c); }
+      // a row of nothing but plain squares says nothing about the edge: it follows the rows around it
+      function reach(m, r) { return first[r] < cols && (m === null || first[r] < m) ? first[r] : m; }
+      for (m = null, r = 0; r < rows; r++) up[r] = m = reach(m, r);
+      for (m = null, r = rows - 1; r >= 0; r--) down[r] = m = reach(m, r);
+      for (r = 0; r < rows; r++) for (c = 0; c < (first[r] < cols ? Math.max(up[r], down[r]) : Math.min(up[r] || 0, down[r] || 0)); c++) {
+        var i = r * cols + (right ? cols - 1 - c : c); if (!palette[cells[i]].noStitch && out.indexOf(i) < 0) out.push(i);
+      }
+    });
+    return out;
+  }
+
+  var api = { mainOf: mainOf, freeHex: freeHex, setYarns: setYarns, fill: fill, carry: carry, sides: sides, S: S, MAXPAL: MAXPAL, SHAPES: SHAPES, shape: function (id) { return byId[id] || null; }, analyze: analyze, read: read, assign: assign, looksSymbolic: looksSymbolic, interiorTest: interiorTest,
     findBoxes: findBoxes, findMarks: findMarks, wordsBeside: wordsBeside, meaning: meaning, match: match, samePal: samePal, pack: pack, unpack: unpack, nameShape: nameShape, compare: compare, shapeInk: shapeInk };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Symbols = api;
 })(this);
