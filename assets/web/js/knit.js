@@ -489,14 +489,14 @@
     var ro = new ResizeObserver(function () {
       stageSize();
       if (!W) return;
-      if (!vp) centre(comfy()); else { vp.tx = clampX(vp.tx, vp.s); draw(); }
+      if (!vp) centre(comfy()); else { vp.tx = clampX(vp.tx, vp.s); draw(); follow(); }   // the line under the chart may just have appeared: keep her row in view
     });
     requestAnimationFrame(function () {
+      update();        // first, because the lines under the chart decide how tall it is
       stageSize();
       ro.observe(stage);
       // a new chart opens at a comfortable size; one she has used before opens at her zoom, back on her row
       if (W) centre(vp ? vp.s : comfy());
-      update();
       loadImage(ch).then(function (im) { img = im; if (!im && ch.view === 'original') ch.view = 'clean'; draw(); });
     });
     if (S.settings.keepAwake) N.keepAwake(true);
